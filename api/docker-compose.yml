@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: sumoslop
+      POSTGRES_PASSWORD: sumoslop
+      POSTGRES_DB: sumoslop
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sumoslop -d sumoslop"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+  valkey:
+    image: valkey/valkey:9
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: migrate/migrate:v4.18.3
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations
+    entrypoint: ["migrate"]
+    command:
+      ["-path", "/migrations", "-database",
+       "postgres://sumoslop:sumoslop@postgres:5432/sumoslop?sslmode=disable", "up"]
+    restart: "no"
+
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://sumoslop:sumoslop@postgres:5432/sumoslop?sslmode=disable
+      REDIS_URL: redis://valkey:6379/0
+      ALLOWED_ORIGINS: http://localhost:5173
+      PAYMENT_PROVIDER: sandbox
+      PAYMENT_WEBHOOK_SECRET: dev-secret-change-me
+      SANDBOX_BASE_URL: http://localhost:8080/sandbox
+      WEBHOOK_TARGET: http://localhost:8080/api/v1/webhooks/payments
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
