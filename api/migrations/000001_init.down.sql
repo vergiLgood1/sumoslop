@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS payment_events;
+DROP TABLE IF EXISTS topups;
+DROP TABLE IF EXISTS ledger_entries;
+DROP TABLE IF EXISTS wallets;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS users;
+DROP TYPE IF EXISTS topup_status;
+DROP TYPE IF EXISTS user_status;
+DROP TYPE IF EXISTS user_role;
