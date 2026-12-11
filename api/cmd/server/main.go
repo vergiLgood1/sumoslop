@@ -16,7 +16,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	router := httpapi.NewRouter(httpapi.Deps{})
+	router := httpapi.NewRouter(httpapi.Deps{AllowedOrigins: cfg.AllowedOrigins})
 
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
 	if err := http.ListenAndServe(cfg.HTTPAddr, router); err != nil {
