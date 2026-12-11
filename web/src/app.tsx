@@ -1,5 +1,7 @@
 import { Navigate, RouterProvider, createBrowserRouter } from 'react-router';
 
+import { SignInPage } from '@/routes/pages/auth/sign-in';
+import { SignUpPage } from '@/routes/pages/auth/sign-up';
 import { DashboardLayout } from '@/routes/dashboard-layout';
 import { RootLayout } from '@/routes/root-layout';
 
@@ -20,14 +22,8 @@ const router = createBrowserRouter([
         path: '/',
         element: <Navigate to='/dashboard/overview' replace />
       },
-      {
-        path: '/auth/sign-in',
-        element: <Placeholder title='Masuk' />
-      },
-      {
-        path: '/auth/sign-up',
-        element: <Placeholder title='Daftar' />
-      },
+      { path: '/auth/sign-in', element: <SignInPage /> },
+      { path: '/auth/sign-up', element: <SignUpPage /> },
       {
         path: '/dashboard',
         element: <DashboardLayout />,

@@ -1,31 +1,20 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode
+} from 'react';
 
-/**
- * Placeholder auth surface. Task 4 replaces the provider body with the real session
- * fetch; the hooks and types below are the contract the shell is already written
- * against, so nothing in the layout has to change when it lands.
- */
-export type SessionUser = {
-  id: string;
-  name: string;
-  email: string;
-  imageUrl?: string;
-  role: 'user' | 'admin';
-  status: 'active' | 'suspended';
-};
+import { apiClient } from '@/lib/api-client';
+import { resetSessionAccess, setSessionAccess } from '@/lib/access';
 
-export type SessionOrganization = {
-  id: string;
-  name: string;
-  slug: string;
-};
+import { fetchSession, login, logout, register, type SignUpInput } from './api/service';
+import type { SessionOrganization, SessionPayload, SessionUser } from './api/types';
 
-export type SessionPayload = {
-  user: SessionUser;
-  plan: 'free' | 'pro';
-  permissions: string[];
-  organization: SessionOrganization | null;
-};
+export type { SessionOrganization, SessionPayload, SessionUser };
 
 export type AuthContextValue = {
   user: SessionUser | null;
@@ -35,38 +24,115 @@ export type AuthContextValue = {
   isLoaded: boolean;
   isSignedIn: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (input: { email: string; name: string; password: string }) => Promise<void>;
+  signUp: (input: SignUpInput) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
-const SIGNED_OUT: AuthContextValue = {
-  user: null,
-  plan: 'free',
-  permissions: [],
-  organization: null,
-  isLoaded: true,
-  isSignedIn: false,
-  signIn: async () => {
-    throw new Error('AuthProvider is not wired yet');
-  },
-  signUp: async () => {
-    throw new Error('AuthProvider is not wired yet');
-  },
-  signOut: async () => {}
-};
-
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function applySession(payload: SessionPayload | null) {
+  // The nav and any client-side gate read this snapshot; the API stays the authority.
+  if (!payload) {
+    resetSessionAccess();
+    return;
+  }
+  setSessionAccess({
+    role: payload.user.role,
+    permissions: payload.permissions,
+    plan: payload.plan,
+    hasOrg: payload.organization !== null
+  });
+}
 
 export function AuthProvider({
   children,
   value
 }: {
   children: ReactNode;
-  /** Only tests pass this. Production uses the provider's own state. */
+  /** Test seam: when present, the provider uses it instead of fetching. */
   value?: AuthContextValue;
 }) {
-  const resolved = useMemo(() => value ?? SIGNED_OUT, [value]);
-  return <AuthContext.Provider value={resolved}>{children}</AuthContext.Provider>;
+  const [payload, setPayload] = useState<SessionPayload | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (value) return;
+
+    let active = true;
+    fetchSession()
+      .then((session) => {
+        if (!active) return;
+        setPayload(session);
+        applySession(session);
+      })
+      .catch(() => {
+        // 401 on boot just means "signed out"; it is not an error state.
+        if (!active) return;
+        setPayload(null);
+        applySession(null);
+      })
+      .finally(() => {
+        if (active) setIsLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [value]);
+
+  useEffect(() => {
+    if (value) return;
+
+    apiClient.onUnauthorized(() => {
+      setPayload(null);
+      setIsLoaded(true);
+      applySession(null);
+    });
+    return () => apiClient.onUnauthorized(null);
+  }, [value]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const session = await login(email, password);
+    setPayload(session);
+    setIsLoaded(true);
+    applySession(session);
+  }, []);
+
+  const signUp = useCallback(async (input: SignUpInput) => {
+    const session = await register(input);
+    setPayload(session);
+    setIsLoaded(true);
+    applySession(session);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await logout();
+    } catch {
+      // Local state must clear even if the server call fails; the cookie is gone either way
+      // once it expires, and leaving the UI signed in would be worse.
+    }
+    setPayload(null);
+    setIsLoaded(true);
+    applySession(null);
+  }, []);
+
+  const provided = useMemo<AuthContextValue>(
+    () => ({
+      user: payload?.user ?? null,
+      plan: payload?.plan ?? 'free',
+      permissions: payload?.permissions ?? [],
+      organization: payload?.organization ?? null,
+      isLoaded: value ? value.isLoaded : isLoaded,
+      isSignedIn: value ? value.isSignedIn : Boolean(payload?.user),
+      signIn,
+      signUp,
+      signOut
+    }),
+    [payload, isLoaded, value, signIn, signUp, signOut]
+  );
+
+  return <AuthContext.Provider value={value ?? provided}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
@@ -83,22 +149,4 @@ export function useSession(): SessionPayload | null {
   const { user, plan, permissions, organization, isLoaded } = useAuth();
   if (!isLoaded || !user) return null;
   return { user, plan, permissions, organization };
-}
-
-export function Can({
-  role,
-  permission,
-  fallback = null,
-  children
-}: {
-  role?: SessionUser['role'];
-  permission?: string;
-  fallback?: ReactNode;
-  children: ReactNode;
-}) {
-  const { user, permissions, isLoaded } = useAuth();
-  if (!isLoaded) return null;
-  const roleOk = !role || user?.role === role;
-  const permissionOk = !permission || permissions.includes(permission);
-  return roleOk && permissionOk ? <>{children}</> : <>{fallback}</>;
 }
