@@ -1,12 +1,18 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
 
+	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
 	"sumoslop/api/internal/httpapi"
+	"sumoslop/api/internal/httpapi/handlers"
+	"sumoslop/api/internal/httpapi/middleware"
+	"sumoslop/api/internal/redisx"
+	"sumoslop/api/internal/store"
 )
 
 func main() {
@@ -16,7 +22,33 @@ func main() {
 		os.Exit(1)
 	}
 
-	router := httpapi.NewRouter(httpapi.Deps{AllowedOrigins: cfg.AllowedOrigins})
+	ctx := context.Background()
+	pool, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		slog.Error("database", "err", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	rdb, err := redisx.Open(ctx, cfg.RedisURL)
+	if err != nil {
+		slog.Error("redis", "err", err)
+		os.Exit(1)
+	}
+
+	authSvc := auth.NewService(pool, cfg)
+	limiter := middleware.NewLimiter(rdb)
+
+	router := httpapi.NewRouter(httpapi.Deps{
+		AllowedOrigins: cfg.AllowedOrigins,
+		Auth:           handlers.NewAuth(authSvc, cfg, limiter),
+		Session:        authSvc,
+		CookieName:     cfg.SessionCookie,
+		Limiter:        limiter,
+		Health: func() error {
+			return pool.Ping(ctx)
+		},
+	})
 
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
 	if err := http.ListenAndServe(cfg.HTTPAddr, router); err != nil {

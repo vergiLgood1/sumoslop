@@ -13,6 +13,10 @@ import (
 type Deps struct {
 	Health         func() error
 	AllowedOrigins []string
+	Auth           *handlers.Auth
+	Session        middleware.SessionReader
+	CookieName     string
+	Limiter        *middleware.Limiter
 }
 
 // NewRouter wires every route the API exposes.
@@ -22,7 +26,25 @@ func NewRouter(deps Deps) http.Handler {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recover)
 	r.Use(middleware.Origin(deps.AllowedOrigins))
+
 	r.Get("/healthz", handlers.Health(deps.Health).ServeHTTP)
 	r.Get("/readyz", handlers.Health(deps.Health).ServeHTTP)
+
+	r.Route("/api/v1", func(r chi.Router) {
+		if deps.Auth == nil {
+			return
+		}
+		r.Route("/auth", func(r chi.Router) {
+			r.Post("/register", deps.Auth.Register)
+			r.Post("/login", deps.Auth.Login)
+			r.Post("/logout", deps.Auth.Logout)
+			r.Get("/session", deps.Auth.Session)
+		})
+
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.RequireAuth(deps.Session, deps.CookieName))
+		})
+	})
+
 	return r
 }
