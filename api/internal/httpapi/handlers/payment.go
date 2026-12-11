@@ -73,7 +73,11 @@ func (h *Payment) Get(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, httpx.Unauthorized())
 		return
 	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	raw := chi.URLParam(r, "id")
+	if raw == "" {
+		raw = r.PathValue("id")
+	}
+	id, err := uuid.Parse(raw)
 	if err != nil {
 		httpx.WriteError(w, httpx.NotFound())
 		return

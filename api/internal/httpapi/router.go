@@ -23,6 +23,8 @@ type Deps struct {
 	Payment        *handlers.Payment
 	Sandbox        *payment.SandboxPage
 	Webhook        *handlers.Webhook
+	Product        *handlers.Product
+	Dashboard      *handlers.Dashboard
 }
 
 // NewRouter wires every route the API exposes.
@@ -70,6 +72,23 @@ func NewRouter(deps Deps) http.Handler {
 			if deps.Payment != nil {
 				r.Post("/topups", deps.Payment.Create)
 				r.Get("/topups/{id}", deps.Payment.Get)
+			}
+			if deps.Product != nil {
+				r.Get("/products", deps.Product.List)
+				r.Get("/products/{id}", deps.Product.Get)
+			}
+			if deps.Dashboard != nil {
+				r.Get("/dashboard/summary", deps.Dashboard.Summary)
+			}
+
+			if deps.Product != nil {
+				r.Group(func(r chi.Router) {
+					r.Use(middleware.RequireAdmin(deps.Session, deps.CookieName))
+					r.Post("/products", deps.Product.Create)
+					r.Patch("/products/{id}", deps.Product.Update)
+					r.Put("/products/{id}", deps.Product.Update)
+					r.Delete("/products/{id}", deps.Product.Delete)
+				})
 			}
 		})
 	})

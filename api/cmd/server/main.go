@@ -8,10 +8,12 @@ import (
 
 	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
+	"sumoslop/api/internal/dashboard"
 	"sumoslop/api/internal/httpapi"
 	"sumoslop/api/internal/httpapi/handlers"
 	"sumoslop/api/internal/httpapi/middleware"
 	"sumoslop/api/internal/payment"
+	"sumoslop/api/internal/product"
 	"sumoslop/api/internal/redisx"
 	"sumoslop/api/internal/store"
 	"sumoslop/api/internal/user"
@@ -44,6 +46,8 @@ func main() {
 	walletSvc := wallet.NewService(pool)
 	paymentProvider := payment.NewSandbox(cfg.SandboxBaseURL, payment.Signature{Secret: cfg.WebhookSecret})
 	paymentSvc := payment.NewService(pool, paymentProvider, cfg.PaymentProvider)
+	productSvc := product.NewService(pool)
+	dashboardSvc := dashboard.NewService(pool)
 	limiter := middleware.NewLimiter(rdb)
 
 	router := httpapi.NewRouter(httpapi.Deps{
@@ -57,6 +61,8 @@ func main() {
 		Payment:        handlers.NewPayment(paymentSvc),
 		Sandbox:        payment.NewSandboxPage(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}, cfg.WebhookTarget),
 		Webhook:        handlers.NewWebhook(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}),
+		Product:        handlers.NewProduct(productSvc),
+		Dashboard:      handlers.NewDashboard(dashboardSvc),
 		Health: func() error {
 			return pool.Ping(ctx)
 		},
