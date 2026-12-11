@@ -33,7 +33,9 @@ func (e *Error) Unwrap() error { return e.Cause }
 func BadRequest(msg string) *Error { return &Error{Kind: KindBadRequest, Message: msg} }
 
 // Unauthorized reports a missing or invalid session.
-func Unauthorized() *Error { return &Error{Kind: KindUnauthorized, Message: "silakan masuk terlebih dahulu"} }
+func Unauthorized() *Error {
+	return &Error{Kind: KindUnauthorized, Message: "silakan masuk terlebih dahulu"}
+}
 
 // Forbidden reports an authenticated user lacking permission.
 func Forbidden() *Error { return &Error{Kind: KindForbidden, Message: "tidak punya akses"} }
