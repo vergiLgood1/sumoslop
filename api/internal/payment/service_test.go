@@ -39,6 +39,11 @@ func newPaymentFixture(t *testing.T) (*store.Pool, *payment.Service, *auth.Servi
 	return pool, svc, authSvc, s.User.ID
 }
 
+func svcPool(t *testing.T, svc *payment.Service) *store.Pool {
+	t.Helper()
+	return payment.PoolForTest(svc)
+}
+
 func TestCreateTopupPersistsPendingWithProviderRef(t *testing.T) {
 	pool, svc, _, userID := newPaymentFixture(t)
 	ctx := context.Background()

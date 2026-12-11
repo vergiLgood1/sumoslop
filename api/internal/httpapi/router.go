@@ -22,6 +22,7 @@ type Deps struct {
 	Wallet         *handlers.Wallet
 	Payment        *handlers.Payment
 	Sandbox        *payment.SandboxPage
+	Webhook        *handlers.Webhook
 }
 
 // NewRouter wires every route the API exposes.
@@ -31,6 +32,10 @@ func NewRouter(deps Deps) http.Handler {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recover)
 	r.Use(middleware.Origin(deps.AllowedOrigins))
+
+	if deps.Webhook != nil {
+		r.Post("/api/v1/webhooks/payments", deps.Webhook.Payments)
+	}
 
 	if deps.Sandbox != nil {
 		r.Get("/sandbox/pay/*", deps.Sandbox.Pay)

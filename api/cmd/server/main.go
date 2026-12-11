@@ -56,6 +56,7 @@ func main() {
 		Wallet:         handlers.NewWallet(walletSvc),
 		Payment:        handlers.NewPayment(paymentSvc),
 		Sandbox:        payment.NewSandboxPage(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}, cfg.WebhookTarget),
+		Webhook:        handlers.NewWebhook(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}),
 		Health: func() error {
 			return pool.Ping(ctx)
 		},
