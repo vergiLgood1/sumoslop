@@ -1,13 +1,46 @@
-import { Button } from '@/components/ui/button';
+import { Navigate, RouterProvider, createBrowserRouter } from 'react-router';
+
+import { DashboardLayout } from '@/routes/dashboard-layout';
+import { RootLayout } from '@/routes/root-layout';
+
+function Placeholder({ title }: { title: string }) {
+  return (
+    <div className='flex flex-1 flex-col gap-2 p-6'>
+      <h1 className='text-2xl font-semibold tracking-tight'>{title}</h1>
+      <p className='text-muted-foreground text-sm'>Halaman ini menyusul di task berikutnya.</p>
+    </div>
+  );
+}
+
+const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      {
+        path: '/',
+        element: <Navigate to='/dashboard/overview' replace />
+      },
+      {
+        path: '/auth/sign-in',
+        element: <Placeholder title='Masuk' />
+      },
+      {
+        path: '/auth/sign-up',
+        element: <Placeholder title='Daftar' />
+      },
+      {
+        path: '/dashboard',
+        element: <DashboardLayout />,
+        children: [
+          { index: true, element: <Navigate to='/dashboard/overview' replace /> },
+          { path: 'overview', element: <Placeholder title='Dashboard' /> },
+          { path: '*', element: <Placeholder title='Halaman tidak ditemukan' /> }
+        ]
+      }
+    ]
+  }
+]);
 
 export function App() {
-  return (
-    <main className="flex min-h-svh items-center justify-center bg-background text-foreground">
-      <div className="space-y-3 text-center">
-        <h1 className="text-2xl font-semibold">Sumoslop</h1>
-        <p className="text-muted-foreground">Scaffold is alive. Router lands next.</p>
-        <Button>Tombol uji</Button>
-      </div>
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }

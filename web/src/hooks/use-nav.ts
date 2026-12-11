@@ -1,164 +1,93 @@
-'use client';
-
-/**
- * Fully client-side hook for filtering navigation items based on RBAC
- *
- * This hook uses Clerk's client-side hooks to check permissions, roles, and organization
- * without any server calls. This is perfect for navigation visibility (UX only).
- *
- * Performance:
- * - All checks are synchronous (no server calls)
- * - Instant filtering
- * - No loading states
- * - No UI flashing
- *
- * Note: For actual security (API routes, server actions), always use server-side checks.
- * This is only for UI visibility.
- */
-
 import { useMemo } from 'react';
+
 import { useSessionAccess } from '@/lib/access';
-import type { NavItem, NavGroup } from '@/types';
+import type { NavGroup, NavItem } from '@/types';
 
 /**
- * Hook to filter navigation items based on RBAC (fully client-side)
+ * Navigation visibility. This is UX only: it decides what the sidebar draws. Every
+ * guarded route and every mutation is still enforced by the API.
  *
- * @param items - Array of navigation items to filter
- * @returns Filtered items
+ * The access snapshot comes from the session payload (role, permissions, plan), so the
+ * rules here are the same rules the shell describes, not a second source of truth.
  */
-export function useFilteredNavItems(items: NavItem[]) {
+
+type AccessContext = {
+  permissions: string[];
+  role: string | undefined;
+  plan: string | undefined;
+  hasOrg: boolean;
+};
+
+function canSee(item: NavItem, access: AccessContext): boolean {
+  const rule = item.access;
+  if (!rule) return true;
+
+  if (rule.requireOrg && !access.hasOrg) return false;
+
+  // Permission, role, and org-scoped rules only make sense inside an organization.
+  if (rule.permission) {
+    if (!access.hasOrg) return false;
+    if (!access.permissions.includes(rule.permission)) return false;
+  }
+
+  if (rule.role) {
+    if (!access.hasOrg) return false;
+    if (access.role !== rule.role) return false;
+  }
+
+  if (rule.plan && rule.plan !== access.plan) return false;
+
+  // The session payload carries no feature flags yet, so a feature-gated item is hidden
+  // rather than shown and then refused by the API.
+  if (rule.feature) return false;
+
+  return true;
+}
+
+export function useFilteredNavItems(items: NavItem[]): NavItem[] {
   const access = useSessionAccess();
 
-  const accessContext = useMemo(
+  const context = useMemo<AccessContext>(
     () => ({
       permissions: access.permissions,
       role: access.role ?? undefined,
-      hasOrg: access.hasOrg,
-      plan: access.plan ?? undefined
+      plan: access.plan ?? undefined,
+      hasOrg: access.hasOrg
     }),
-    [access.permissions, access.role, access.hasOrg, access.plan]
+    [access.permissions, access.role, access.plan, access.hasOrg]
   );
 
-  // Filter items synchronously (all client-side)
-  const filteredItems = useMemo(() => {
-    return items
-      .filter((item) => {
-        // No access restrictions
-        if (!item.access) {
-          return true;
-        }
-
-        // Check requireOrg
-        if (item.access.requireOrg && !accessContext.hasOrg) {
-          return false;
-        }
-
-        // Check permission
-        if (item.access.permission) {
-          if (!accessContext.hasOrg) {
-            return false;
-          }
-          if (!accessContext.permissions.includes(item.access.permission)) {
-            return false;
-          }
-        }
-
-        // Check role
-        if (item.access.role) {
-          if (!accessContext.hasOrg) {
-            return false;
-          }
-          if (accessContext.role !== item.access.role) {
-            return false;
-          }
-        }
-
-        // Note: Plans and features require server-side checks with Clerk's has() function
-        // For navigation visibility, you can either:
-        // 1. Store plan/feature info in organization metadata (client-accessible)
-        // 2. Use server actions (current approach)
-        // 3. Skip plan/feature checks for navigation (recommended for performance)
-
-        // For now, if plan/feature is specified, we'll need to handle it differently
-        // Most navigation items won't need plan/feature checks anyway
-        // Plan and feature gates are enforced by the API; the nav only decides what to
-        // draw. Hiding an item is UX, not security.
-        void accessContext.plan;
-
-        return true;
-      })
-      .map((item) => {
-        // Recursively filter child items
-        if (item.items && item.items.length > 0) {
-          const filteredChildren = item.items.filter((childItem) => {
-            // No access restrictions
-            if (!childItem.access) {
-              return true;
-            }
-
-            // Check requireOrg
-            if (childItem.access.requireOrg && !accessContext.hasOrg) {
-              return false;
-            }
-
-            // Check permission
-            if (childItem.access.permission) {
-              if (!accessContext.hasOrg) {
-                return false;
-              }
-              if (!accessContext.permissions.includes(childItem.access.permission)) {
-                return false;
-              }
-            }
-
-            // Check role
-            if (childItem.access.role) {
-              if (!accessContext.hasOrg) {
-                return false;
-              }
-              if (accessContext.role !== childItem.access.role) {
-                return false;
-              }
-            }
-
-            // Plan/feature checks (same warning as above)
-            // Same as above: plan/feature gates live in the API.
-
-            return true;
-          });
-
-          return {
-            ...item,
-            items: filteredChildren
-          };
-        }
-
-        return item;
-      });
-  }, [items, accessContext]);
-
-  return filteredItems;
+  return useMemo(
+    () =>
+      items
+        .filter((item) => canSee(item, context))
+        .map((item) =>
+          item.items && item.items.length > 0
+            ? { ...item, items: item.items.filter((child) => canSee(child, context)) }
+            : item
+        ),
+    [items, context]
+  );
 }
 
-/**
- * Hook to filter navigation groups based on RBAC (fully client-side)
- *
- * @param groups - Array of navigation groups to filter
- * @returns Filtered groups (empty groups are removed)
- */
-export function useFilteredNavGroups(groups: NavGroup[]) {
-  const allItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+export function useFilteredNavGroups(groups: NavGroup[]): NavGroup[] {
+  const allItems = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const filteredItems = useFilteredNavItems(allItems);
 
   return useMemo(() => {
-    const filteredSet = new Set(filteredItems.map((item) => item.title));
+    const byTitle = new Map(filteredItems.map((item) => [item.title, item]));
     return groups
       .map((group) => ({
         ...group,
-        items: filteredItems.filter((item) =>
-          group.items.some((gi) => gi.title === item.title && filteredSet.has(gi.title))
-        )
+        items: group.items
+          .map((item) => byTitle.get(item.title))
+          .filter((item): item is NavItem => Boolean(item))
       }))
       .filter((group) => group.items.length > 0);
   }, [groups, filteredItems]);
+}
+
+/** The sidebar and the command bar both read the same filtered groups. */
+export function useNav(groups: NavGroup[]): NavGroup[] {
+  return useFilteredNavGroups(groups);
 }
