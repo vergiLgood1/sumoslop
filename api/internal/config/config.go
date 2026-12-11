@@ -19,6 +19,7 @@ type Config struct {
 	PaymentProvider string
 	WebhookSecret   string
 	SandboxBaseURL  string
+	WebhookTarget   string
 }
 
 // Load reads configuration from the environment and fails fast on missing required values.
@@ -33,6 +34,7 @@ func Load() (Config, error) {
 		PaymentProvider: env("PAYMENT_PROVIDER", "sandbox"),
 		WebhookSecret:   env("PAYMENT_WEBHOOK_SECRET", "dev-secret-change-me"),
 		SandboxBaseURL:  env("SANDBOX_BASE_URL", "http://localhost:8080/sandbox"),
+		WebhookTarget:   env("WEBHOOK_TARGET", "http://localhost:8080/api/v1/webhooks/payments"),
 	}
 
 	ttl, err := time.ParseDuration(env("SESSION_TTL", "168h"))

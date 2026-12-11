@@ -7,6 +7,7 @@ import (
 
 	"sumoslop/api/internal/httpapi/handlers"
 	"sumoslop/api/internal/httpapi/middleware"
+	"sumoslop/api/internal/payment"
 )
 
 // Deps carries the collaborators the router needs.
@@ -19,6 +20,8 @@ type Deps struct {
 	Limiter        *middleware.Limiter
 	Me             *handlers.Me
 	Wallet         *handlers.Wallet
+	Payment        *handlers.Payment
+	Sandbox        *payment.SandboxPage
 }
 
 // NewRouter wires every route the API exposes.
@@ -28,6 +31,11 @@ func NewRouter(deps Deps) http.Handler {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recover)
 	r.Use(middleware.Origin(deps.AllowedOrigins))
+
+	if deps.Sandbox != nil {
+		r.Get("/sandbox/pay/*", deps.Sandbox.Pay)
+		r.Post("/sandbox/pay/*", deps.Sandbox.Complete)
+	}
 
 	r.Get("/healthz", handlers.Health(deps.Health).ServeHTTP)
 	r.Get("/readyz", handlers.Health(deps.Health).ServeHTTP)
@@ -53,6 +61,10 @@ func NewRouter(deps Deps) http.Handler {
 			if deps.Wallet != nil {
 				r.Get("/wallet", deps.Wallet.Balance)
 				r.Get("/wallet/transactions", deps.Wallet.Transactions)
+			}
+			if deps.Payment != nil {
+				r.Post("/topups", deps.Payment.Create)
+				r.Get("/topups/{id}", deps.Payment.Get)
 			}
 		})
 	})

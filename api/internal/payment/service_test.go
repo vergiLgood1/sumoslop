@@ -127,8 +127,10 @@ type failingProvider struct{}
 func (failingProvider) CreateTopup(ctx context.Context, in payment.CreateTopupInput) (payment.TopupResult, error) {
 	return payment.TopupResult{}, http.ErrHandlerTimeout
 }
-func (failingProvider) ParseWebhook(r *http.Request) (payment.Event, error) { return payment.Event{}, nil }
-func (failingProvider) Name() string                                       { return "sandbox" }
+func (failingProvider) ParseWebhook(r *http.Request) (payment.Event, error) {
+	return payment.Event{}, nil
+}
+func (failingProvider) Name() string { return "sandbox" }
 
 var (
 	_ = pgx.Tx(nil)

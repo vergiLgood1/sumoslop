@@ -26,6 +26,11 @@ func OK(w http.ResponseWriter, data any) {
 	write(w, http.StatusOK, envelope{Success: true, Time: now(), Data: data})
 }
 
+// Created writes a 201 success envelope.
+func Created(w http.ResponseWriter, data any) {
+	write(w, http.StatusCreated, envelope{Success: true, Time: now(), Data: data})
+}
+
 // List writes a success envelope carrying a page of resources and the total count.
 func List(w http.ResponseWriter, data any, total int) {
 	write(w, http.StatusOK, envelope{Success: true, Time: now(), Total: &total, Data: data})

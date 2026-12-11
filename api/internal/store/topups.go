@@ -69,3 +69,8 @@ func MarkTopupFailed(ctx context.Context, db DBTX, id uuid.UUID) error {
 	_, err := db.Exec(ctx, `UPDATE topups SET status = 'failed' WHERE id = $1`, id)
 	return err
 }
+
+// GetTopupByRef returns a top-up by provider reference without locking.
+func GetTopupByRef(ctx context.Context, db DBTX, ref string) (TopupRow, error) {
+	return scanTopup(db.QueryRow(ctx, `SELECT `+topupColumns+` FROM topups WHERE provider_ref = $1`, ref))
+}
