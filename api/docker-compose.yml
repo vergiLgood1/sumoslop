@@ -32,10 +32,10 @@ services:
         condition: service_healthy
     volumes:
       - ./migrations:/migrations
-    entrypoint: ["migrate"]
-    command:
-      ["-path", "/migrations", "-database",
-       "postgres://sumoslop:sumoslop@postgres:5432/sumoslop?sslmode=disable", "up"]
+    entrypoint:
+      ["migrate", "-path", "/migrations", "-database",
+       "postgres://sumoslop:sumoslop@postgres:5432/sumoslop?sslmode=disable"]
+    command: ["up"]
     restart: "no"
 
   api:

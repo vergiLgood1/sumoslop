@@ -51,3 +51,15 @@ func TestOriginSkipsWebhookAndSafeMethods(t *testing.T) {
 		}
 	}
 }
+
+func TestOriginAllowsNonBrowserClient(t *testing.T) {
+	h := Origin([]string{"http://localhost:5173"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("code=%d", rec.Code)
+	}
+}

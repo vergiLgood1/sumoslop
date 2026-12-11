@@ -1,0 +1,295 @@
+# Sumoslop API guide
+
+The API is a Go service backed by PostgreSQL and Redis (Valkey). It serves the
+Sumoslop console: accounts, wallet, top-ups, the product catalogue, an admin
+surface, and the payment webhook.
+
+Machine-readable contract: [`api/openapi.yaml`](../api/openapi.yaml).
+
+- [Response envelope](#response-envelope)
+- [Authentication](#authentication)
+- [Errors](#errors)
+- [Configuration](#configuration)
+- [Running locally](#running-locally)
+- [First admin](#first-admin)
+- [The full flow in curl](#the-full-flow-in-curl)
+- [Webhook contract](#webhook-contract)
+- [Payment providers](#payment-providers)
+- [Known gaps](#known-gaps)
+
+## Response envelope
+
+Every `/api/v1` response is JSON with the same outer shape:
+
+```json
+{
+  "success": true,
+  "time": "2026-12-11T11:38:05Z",
+  "total": 24,
+  "data": []
+}
+```
+
+| Field     | Present when        | Meaning                                              |
+| --------- | ------------------- | ---------------------------------------------------- |
+| `success` | always              | `false` on any error.                                |
+| `time`    | always              | Server time, RFC 3339, always UTC.                   |
+| `total`   | list endpoints only | Total rows matching the filter, not the page size.   |
+| `data`    | success responses   | Resource, page array, or a small status object.      |
+| `message` | errors              | Human-readable Indonesian message.                   |
+| `errors`  | validation errors   | `{ "field": "message" }`.                            |
+
+`/healthz` and `/readyz` deliberately skip the envelope and return
+`{"status":"ok"}` so probes stay trivial to parse.
+
+All timestamps on the wire are UTC. Money is an integer in the smallest currency
+unit (IDR rupiah, no decimals).
+
+## Authentication
+
+Sessions are cookie-based. Login and register set an opaque token:
+
+```
+Set-Cookie: sumoslop_session=<32 random bytes, hex>; Path=/; HttpOnly; SameSite=Lax
+```
+
+`Secure` is added when `APP_ENV=production`. The database stores only a SHA-256
+hash of the token, so a database dump cannot be replayed as a session.
+
+There is no bearer token and no token in the response body. A browser sends the
+cookie automatically; curl needs a cookie jar (`-c` to save, `-b` to send).
+
+Session rules:
+
+- Default lifetime 168h (`SESSION_TTL`).
+- Logout deletes the row and clears the cookie.
+- Changing the password revokes every other session of that account.
+- Suspending an account deletes its sessions, and any in-flight request carrying
+  a suspended user's session is rejected with `401`.
+
+### CSRF
+
+Mutating requests (`POST`, `PATCH`, `PUT`, `DELETE`) are checked against
+`ALLOWED_ORIGINS`. A request whose `Origin` header is present and not allowlisted
+gets `403`. A request with no `Origin` at all is allowed, because browsers always
+attach `Origin` to cross-origin mutating requests, so a missing header means a
+non-browser client. Combined with `SameSite=Lax` this blocks drive-by form posts
+without breaking CLI clients.
+
+The webhook and `/sandbox/*` paths are exempt: providers and the sandbox page call
+them server-to-server and authenticate by signature instead.
+
+## Errors
+
+| Status | When                                                              |
+| ------ | ----------------------------------------------------------------- |
+| `400`  | Malformed JSON, bad `page`/`limit`.                               |
+| `401`  | No session, expired session, revoked session, bad credentials.    |
+| `403`  | Signed in but not allowed, or a foreign `Origin` on a mutation.   |
+| `404`  | Missing row, or a row owned by another account.                   |
+| `409`  | Duplicate email, self-suspend, last-admin demotion, amount mismatch. |
+| `422`  | Field-level validation. `errors` lists the offending fields.      |
+| `429`  | Rate limit. Honour `Retry-After`.                                 |
+| `500`  | Unexpected failure. Message is always generic.                    |
+
+Two deliberate choices:
+
+- A resource owned by another account is `404`, never `403`. The API does not
+  confirm that someone else's top-up exists.
+- Unknown email, wrong password, and suspended account all return the identical
+  `401` body, so login cannot be used to enumerate accounts.
+
+## Configuration
+
+Read from the environment at boot. Boot fails fast when a required value is
+missing.
+
+| Variable                | Default                                          | Notes                                             |
+| ----------------------- | ------------------------------------------------ | ------------------------------------------------- |
+| `APP_ENV`               | `development`                                    | `production` turns on `Secure` cookies and demands a real webhook secret. |
+| `HTTP_ADDR`             | `:8080`                                          | Listen address.                                   |
+| `DATABASE_URL`          | —                                                | **Required.** `postgres://user:pass@host:5432/db?sslmode=disable`. |
+| `REDIS_URL`             | `redis://localhost:6379/0`                       | Used by the rate limiter.                         |
+| `SESSION_COOKIE`        | `sumoslop_session`                               | Cookie name.                                      |
+| `SESSION_TTL`           | `168h`                                           | Any `time.ParseDuration` value.                   |
+| `ALLOWED_ORIGINS`       | `http://localhost:5173`                          | Comma-separated CSRF/CORS allowlist.              |
+| `PAYMENT_PROVIDER`      | `sandbox`                                        | `sandbox` or `sumopod`.                           |
+| `PAYMENT_WEBHOOK_SECRET`| `dev-secret-change-me`                           | HMAC secret. **Required** and non-default when `APP_ENV=production`. |
+| `SANDBOX_BASE_URL`      | `http://localhost:8080/sandbox`                  | Base for generated sandbox payment URLs.          |
+| `WEBHOOK_TARGET`        | `http://localhost:8080/api/v1/webhooks/payments` | Where the sandbox page posts its callback.        |
+
+## Running locally
+
+```bash
+cd api
+docker compose up -d postgres valkey    # infrastructure only
+make migrate-up                          # applies api/migrations
+make run                                 # or: go run ./cmd/server
+```
+
+`docker compose up -d` also brings up `migrate` and `api`, so the whole stack can
+run in containers:
+
+```bash
+cd api && docker compose up -d --build
+curl -s localhost:8080/readyz
+```
+
+Tests:
+
+```bash
+cd api
+make test              # unit tests
+make test-integration  # unit + integration, with -race, needs the database
+```
+
+Integration tests share one database. Each one takes a Postgres advisory lock and
+truncates the tables it owns, so `./...` can run packages in parallel safely.
+
+## First admin
+
+There is no self-service admin promotion. Bootstrap one:
+
+```bash
+cd api
+DATABASE_URL='postgres://sumoslop:sumoslop@localhost:5432/sumoslop?sslmode=disable' \
+  go run ./cmd/createadmin \
+  -email boss@example.com \
+  -password 'minimal-12-karakter' \
+  -name 'Boss'
+```
+
+The command is idempotent. If the email already exists it promotes that account to
+`admin` and leaves the password alone; it never creates a duplicate. Minimum admin
+password length is 12 (registration only requires 8). Each run writes an
+`admin.bootstrap` audit entry.
+
+## The full flow in curl
+
+Register, then start a top-up:
+
+```bash
+cd /tmp
+BASE=http://localhost:8080
+
+# 1. Register. The cookie jar keeps the session.
+curl -s -c jar.txt -X POST "$BASE/api/v1/auth/register" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"siti@example.com","name":"Siti Aminah","password":"password123"}'
+
+# 2. Current session (this is what the SPA calls on boot).
+curl -s -b jar.txt "$BASE/api/v1/auth/session"
+
+# 3. Start a 50 000 IDR top-up. Response carries payment_url.
+curl -s -b jar.txt -X POST "$BASE/api/v1/topups" \
+  -H 'Content-Type: application/json' \
+  -d '{"amount":50000}' | tee topup.json
+```
+
+Open `payment_url` in a browser and press the pay button, or drive the sandbox
+from the shell:
+
+```bash
+REF=$(python3 -c "import json;print(json.load(open('topup.json'))['data']['provider_ref'])")
+curl -s -X POST "$BASE/sandbox/pay/$REF" -o /dev/null -w '%{http_code}\n'
+```
+
+Then confirm the money moved exactly once:
+
+```bash
+curl -s -b jar.txt "$BASE/api/v1/wallet"                 # {"amount":50000,"currency":"IDR"}
+curl -s -b jar.txt "$BASE/api/v1/wallet/transactions"    # one topup entry
+curl -s -b jar.txt "$BASE/api/v1/dashboard/summary"
+```
+
+Catalogue reads are open to any session; writes need an admin:
+
+```bash
+curl -s -b jar.txt "$BASE/api/v1/products?search=lampu&sort=-price&page=1&limit=10"
+
+curl -s -b jar.txt -X POST "$BASE/api/v1/products" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Lampu Meja","description":"kayu, 40 cm","category":"rumah","price":150000,"photo_url":"https://cdn.example.com/lampu.png"}'
+```
+
+Admin user management:
+
+```bash
+curl -s -b jar.txt "$BASE/api/v1/users?roles=user&search=siti&page=1&limit=10"
+curl -s -b jar.txt -X PATCH "$BASE/api/v1/users/<uuid>" \
+  -H 'Content-Type: application/json' -d '{"status":"suspended"}'
+```
+
+## Webhook contract
+
+`POST /api/v1/webhooks/payments`
+
+Body:
+
+```json
+{
+  "event_id": "evt_01HZ3",
+  "provider_ref": "sbx_20432884-e5d8-4af1-82be-2649e7219a51",
+  "amount": 50000,
+  "status": "paid",
+  "occurred_at": "2026-12-11T11:38:27Z"
+}
+```
+
+Signature header:
+
+```
+X-Sumoslop-Signature: t=<unix seconds>,v1=<hex hmac-sha256(secret, "<t>.<raw body>")>
+```
+
+- Tolerance is 5 minutes either way, so a captured request cannot be replayed
+  later.
+- Comparison is constant-time.
+- Any failure returns `401` and nothing is processed.
+
+Processing rules, in one transaction:
+
+1. Insert the event id into `payment_events`. A conflict means this event was
+   already applied: return `200` with `{"replayed":true}` and touch nothing.
+2. Lock the pending top-up by `provider_ref`. Unknown ref → `404`.
+3. If the top-up is no longer `pending`, mark the event processed and return
+   `200`. Provider retries after a successful payment are therefore harmless.
+4. Amount mismatch → mark the top-up `failed`, write a `payment.webhook_rejected`
+   audit entry, commit, then answer `409`.
+5. Otherwise mark the top-up `paid`, credit the wallet, write a ledger entry and a
+   `payment.webhook_received` audit entry, and commit.
+
+Because the event row and the wallet credit commit together, a crash cannot leave
+a credited balance without a recorded event, and a redelivery cannot credit twice.
+Concurrent duplicate deliveries are covered by
+`TestConcurrentDuplicateWebhookCreditsOnce`.
+
+## Payment providers
+
+`PAYMENT_PROVIDER=sandbox` (default) uses a local provider that mimics a hosted
+payment page:
+
+- `POST /api/v1/topups` returns a `payment_url` of the form
+  `/sandbox/pay/sbx_<uuid>`.
+- `GET /sandbox/pay/<ref>` renders a minimal HTML page with the amount and a pay
+  button.
+- The pay button posts back to `/api/v1/webhooks/payments` with a correctly signed
+  event, so the sandbox exercises the exact same webhook path as production.
+- The payment URL is rebuilt from `provider_ref` on every read, so it survives a
+  restart and never needs to be stored.
+
+`PAYMENT_PROVIDER=sumopod` selects the Sumopod adapter. See the gap below.
+
+## Known gaps
+
+- **Sumopod adapter is a stub.** The real Sumopod payment API (auth, create
+  transaction, signature scheme, payload field names) was not available while
+  this was built, so the adapter implements the same `payment.Provider` interface
+  and is documented rather than guessed. Everything behind the interface — the
+  top-up lifecycle, idempotency, ledger, audit — is provider-agnostic and already
+  tested against the sandbox.
+- No refunds or withdrawals yet. The ledger `kind` enum already reserves
+  `refund` and `adjustment`.
+- `adminUser.phone` is always empty; the users table has no phone column yet.
+- `plan` is fixed to `free` and `organization` is a synthetic personal org, until
+  real plans and organizations land.

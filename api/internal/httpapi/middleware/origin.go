@@ -26,9 +26,13 @@ func Origin(allowed []string) func(http.Handler) http.Handler {
 				return
 			}
 
+			// Browsers always attach Origin to a mutating cross-origin request, so an
+			// absent Origin means a non-browser client (curl, mobile, tests). SameSite=Lax
+			// already blocks the cross-site cookie case, so only a present-and-unknown
+			// Origin is rejected.
 			origin := strings.TrimRight(r.Header.Get("Origin"), "/")
 			if origin == "" {
-				httpx.Fail(w, http.StatusForbidden, "origin tidak dikenal", nil)
+				next.ServeHTTP(w, r)
 				return
 			}
 			if _, ok := allow[origin]; !ok {

@@ -1,0 +1,996 @@
+openapi: 3.1.0
+info:
+  title: Sumoslop API
+  version: 1.0.0
+  description: |
+    Backend for the Sumoslop console. Every JSON response uses the same envelope:
+
+    ```json
+    { "success": true, "time": "2026-12-11T10:00:00Z", "total": 3, "data": [] }
+    ```
+
+    `total` is present only on list endpoints. Errors set `success: false`, fill
+    `message`, and fill `errors` with field-level messages when the failure is a
+    validation error.
+
+    Authentication uses an `HttpOnly`, `Secure` (in production) cookie named
+    `sumoslop_session`. There is no bearer token; browsers send the cookie
+    automatically, and non-browser clients must store and resend it.
+
+    Money is stored and returned in the smallest currency unit (IDR rupiah, no
+    decimals). Mutating requests from an origin outside `ALLOWED_ORIGINS` are
+    rejected with `403`.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8080
+    description: Local docker compose stack
+tags:
+  - name: health
+    description: Liveness and readiness probes.
+  - name: auth
+    description: Registration, login, logout, and session lookup.
+  - name: me
+    description: The signed-in account.
+  - name: wallet
+    description: Balance and ledger.
+  - name: topups
+    description: Balance top-ups and their payment URLs.
+  - name: products
+    description: Product catalogue. Reads are open to any session, writes are admin only.
+  - name: dashboard
+    description: Aggregated overview counters.
+  - name: users
+    description: Admin account management.
+  - name: webhooks
+    description: Signed provider callbacks. Called by the payment provider, not by the browser.
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: Process is running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Dependency check failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /readyz:
+    get:
+      tags: [health]
+      summary: Readiness probe
+      description: Checks the database and Redis before reporting ready.
+      security: []
+      responses:
+        '200':
+          description: Dependencies reachable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: A dependency is unreachable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Create an account and start a session
+      description: Sets the `sumoslop_session` cookie on success. Rate limited to 3 per minute per IP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            examples:
+              basic:
+                value:
+                  email: siti@example.com
+                  name: Siti Aminah
+                  password: password123
+      responses:
+        '200':
+          description: Account created.
+          headers:
+            Set-Cookie:
+              description: New session cookie.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionEnvelope' }
+        '409':
+          description: Email already registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          description: Validation failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429':
+          description: Rate limit exceeded. See `Retry-After`.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Start a session
+      description: |
+        Rate limited to 5 attempts per minute per IP and email. Unknown email, wrong
+        password, and suspended account all return the same 401 body, so the endpoint
+        cannot be used to enumerate accounts.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Credentials accepted.
+          headers:
+            Set-Cookie:
+              description: New session cookie.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionEnvelope' }
+        '401':
+          description: Invalid credentials or suspended account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: End the current session
+      description: Deletes the server-side session and clears the cookie. Idempotent.
+      responses:
+        '200':
+          description: Session ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  time: { type: string, format: date-time }
+                  data:
+                    type: object
+                    properties:
+                      signed_out: { type: boolean }
+  /api/v1/auth/session:
+    get:
+      tags: [auth]
+      summary: Read the current session
+      description: Returns the same payload as login. Used by the SPA on boot to restore auth state.
+      responses:
+        '200':
+          description: Session is valid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionEnvelope' }
+        '401':
+          description: No session cookie, or the session expired or was revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/me:
+    get:
+      tags: [me]
+      summary: Read the signed-in account
+      responses:
+        '200':
+          description: Current account.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [me]
+      summary: Update profile
+      description: Omitted fields are left unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileUpdateRequest' }
+      responses:
+        '200':
+          description: Updated account.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/me/password:
+    post:
+      tags: [me]
+      summary: Change the password
+      description: |
+        Requires the current password. On success every other session of the same
+        account is revoked; the session that performed the change stays valid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChangeRequest' }
+      responses:
+        '204':
+          description: Password changed.
+        '401':
+          description: Not signed in, or the current password is wrong.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/wallet:
+    get:
+      tags: [wallet]
+      summary: Read the balance
+      responses:
+        '200':
+          description: Current balance.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Wallet' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/wallet/transactions:
+    get:
+      tags: [wallet]
+      summary: List ledger entries
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: kind
+          in: query
+          description: Filter by entry kind.
+          schema:
+            type: string
+            enum: [topup, purchase, refund, adjustment]
+      responses:
+        '200':
+          description: One page of ledger entries, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      total: { type: integer, example: 12 }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Transaction' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/v1/topups:
+    post:
+      tags: [topups]
+      summary: Start a top-up
+      description: |
+        Creates a pending top-up and returns a `payment_url` on the provider. The
+        balance only changes when the provider calls the webhook. Amount must be
+        between 10000 and 100000000.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: integer
+                  format: int64
+                  minimum: 10000
+                  maximum: 100000000
+                  example: 50000
+      responses:
+        '201':
+          description: Pending top-up created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Topup' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/topups/{id}:
+    get:
+      tags: [topups]
+      summary: Read one top-up
+      description: A top-up owned by another account is reported as 404, not 403.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Top-up state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Topup' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/products:
+    get:
+      tags: [products]
+      summary: List products
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: categories
+          in: query
+          description: Comma-separated category filter. Any match is included.
+          schema: { type: string, example: 'rumah,dekorasi' }
+        - name: search
+          in: query
+          description: Case-insensitive match on name and description.
+          schema: { type: string, example: lampu }
+        - name: sort
+          in: query
+          description: Sort key. Defaults to newest first.
+          schema:
+            type: string
+            enum: [created_at, '-created_at', name, '-name', price, '-price']
+            default: '-created_at'
+      responses:
+        '200':
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      total: { type: integer, example: 24 }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Product' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [products]
+      summary: Create a product
+      description: Admin only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '201':
+          description: Product created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Product' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/products/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Numeric product id.
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      tags: [products]
+      summary: Read one product
+      responses:
+        '200':
+          description: Product.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Product' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [products]
+      summary: Update a product
+      description: Admin only. The body replaces every writable field.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '200':
+          description: Updated product.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Product' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    put:
+      tags: [products]
+      summary: Update a product
+      description: Alias of `PATCH`, for clients that only speak PUT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductInput' }
+      responses:
+        '200':
+          description: Updated product.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Product' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [products]
+      summary: Delete a product
+      description: Admin only.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/dashboard/summary:
+    get:
+      tags: [dashboard]
+      summary: Read overview counters
+      responses:
+        '200':
+          description: Aggregates for the caller.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DashboardSummary' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users:
+    get:
+      tags: [users]
+      summary: List accounts
+      description: Admin only.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: roles
+          in: query
+          description: Comma-separated role filter.
+          schema: { type: string, example: 'user,admin' }
+        - name: search
+          in: query
+          description: Case-insensitive match on name and email.
+          schema: { type: string }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [created_at, '-created_at', name, '-name', email, '-email']
+      responses:
+        '200':
+          description: One page of accounts. Names are split for the UI table.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      total: { type: integer, example: 42 }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminUser' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/users/{id}:
+    patch:
+      tags: [users]
+      summary: Change role or status
+      description: |
+        Admin only. At least one of `role` and `status` is required. An admin cannot
+        suspend their own account, and the last remaining admin cannot be demoted.
+        Suspending an account revokes all of its sessions immediately.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                role:
+                  type: string
+                  enum: [user, admin]
+                status:
+                  type: string
+                  enum: [active, suspended]
+            examples:
+              promote:
+                value: { role: admin }
+              suspend:
+                value: { status: suspended }
+      responses:
+        '200':
+          description: Updated account.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AdminUser' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Self-suspend or last-admin demotion.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/webhooks/payments:
+    post:
+      tags: [webhooks]
+      summary: Apply a provider payment event
+      description: |
+        Called by the payment provider (and by the local sandbox), never by the
+        browser. The raw body must be signed; the signature is sent in
+        `X-Sumoslop-Signature` as `t=<unix>,v1=<hex hmac-sha256>` over
+        `<t>.<raw body>` and must be no older than the replay window.
+
+        Processing is idempotent per `event_id`: a repeated delivery returns
+        `200` with `replayed: true` and never credits twice. An amount that does
+        not match the pending top-up marks that top-up failed, writes an audit
+        entry, and is answered with `409`.
+
+        This endpoint is exempt from the origin check and from the session
+        middleware.
+      security: []
+      parameters:
+        - name: X-Sumoslop-Signature
+          in: header
+          required: true
+          schema: { type: string, example: 't=1765432800,v1=9f86d0…' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentEvent' }
+      responses:
+        '200':
+          description: Event applied, or already applied.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          replayed:
+                            type: boolean
+                            description: True when the event id had already been recorded.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Missing, stale, or invalid signature.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: Unknown `provider_ref`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: Amount mismatch. The top-up was marked failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '500':
+          description: Processing failed; the provider should retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /sandbox/pay/{ref}:
+    get:
+      tags: [webhooks]
+      summary: Local sandbox payment page
+      description: |
+        Served only by the local sandbox provider so the top-up flow can be exercised
+        without a real gateway. Renders a page with a "pay" button. Not part of the
+        public contract and absent when `PAYMENT_PROVIDER=sumopod`.
+      security: []
+      parameters:
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: HTML payment page.
+          content:
+            text/html:
+              schema: { type: string }
+        '404':
+          description: Unknown reference.
+    post:
+      tags: [webhooks]
+      summary: Complete a sandbox payment
+      description: Posts the signed event back to `/api/v1/webhooks/payments`.
+      security: []
+      parameters:
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '303':
+          description: Redirects to the result page after the callback is applied.
+        '404':
+          description: Unknown reference.
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sumoslop_session
+      description: |
+        Opaque 32-byte random session token. Stored hashed in the database, sent
+        `HttpOnly`, `SameSite=Lax`, and `Secure` in production.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: 1-based page number.
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      description: Page size. Values above 100 are clamped to 100.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+    UUID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing, expired, or revoked session.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated but not allowed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Missing, or not visible to the caller.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    BadRequest:
+      description: Malformed query or body.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ValidationFailed:
+      description: Field-level validation failed. `errors` maps field name to message.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    Envelope:
+      type: object
+      required: [success, time]
+      properties:
+        success: { type: boolean, example: true }
+        time:
+          type: string
+          format: date-time
+          example: '2026-12-11T10:00:00Z'
+        total:
+          type: integer
+          description: Present only on list endpoints.
+        data:
+          description: Endpoint-specific payload.
+    ErrorEnvelope:
+      type: object
+      required: [success, time, message]
+      properties:
+        success: { type: boolean, example: false }
+        time: { type: string, format: date-time }
+        message: { type: string, example: data tidak valid }
+        errors:
+          type: object
+          description: Field-level messages, present on validation failures.
+          additionalProperties: { type: string }
+    Health:
+      type: object
+      description: Probe payload. Health endpoints deliberately skip the envelope.
+      properties:
+        status: { type: string, example: ok }
+
+    RegisterRequest:
+      type: object
+      required: [email, name, password]
+      properties:
+        email: { type: string, format: email, example: siti@example.com }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          description: At least 8 characters, at least one letter and one digit.
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    ProfileUpdateRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        image_url:
+          type: string
+          format: uri
+          description: Must be an `http` or `https` URL.
+    PasswordChangeRequest:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password: { type: string, format: password }
+        new_password: { type: string, format: password, minLength: 8 }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [user, admin] }
+        status: { type: string, enum: [active, suspended] }
+        image_url: { type: [string, 'null'], format: uri }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AdminUser:
+      type: object
+      description: Table-shaped account row, matching the admin users table.
+      properties:
+        id: { type: string, format: uuid }
+        first_name: { type: string, example: Siti }
+        last_name: { type: string, example: Aminah }
+        email: { type: string, format: email }
+        phone: { type: string, description: Always empty for now. }
+        status: { type: string, enum: [active, suspended] }
+        role: { type: string, enum: [user, admin] }
+        image_url: { type: [string, 'null'], format: uri }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SessionEnvelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        time: { type: string, format: date-time }
+        data:
+          type: object
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            plan:
+              type: string
+              description: Subscription plan. Fixed to `free` in this release.
+              example: free
+            permissions:
+              type: array
+              items: { type: string }
+              description: 'Contains "admin:all" for admins, empty otherwise.'
+              example: []
+            organization:
+              type: object
+              description: Synthetic personal organization until real orgs exist.
+              properties:
+                id: { type: string, example: 'personal-4d1f…' }
+                name: { type: string, example: Personal }
+                slug: { type: string, example: personal }
+
+    Wallet:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+          description: Smallest currency unit (IDR).
+          example: 150000
+        currency: { type: string, example: IDR }
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Monotonic ledger id (`bigserial`), useful as a stable cursor.
+        amount:
+          type: integer
+          format: int64
+          description: Signed amount. Positive credits, negative debits.
+        kind: { type: string, enum: [topup, purchase, refund, adjustment] }
+        ref_type: { type: [string, 'null'], example: topup }
+        ref_id: { type: [string, 'null'], format: uuid }
+        created_at: { type: string, format: date-time }
+    Topup:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: integer, format: int64, example: 50000 }
+        status: { type: string, enum: [pending, paid, failed, expired] }
+        provider: { type: string, example: sandbox }
+        provider_ref: { type: string, example: sbx_9f2c1a }
+        payment_url:
+          type: string
+          format: uri
+          description: Hosted payment page. Rebuilt from `provider_ref` on read.
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        paid_at: { type: [string, 'null'], format: date-time }
+    PaymentEvent:
+      type: object
+      required: [event_id, provider_ref, amount, status]
+      properties:
+        event_id:
+          type: string
+          description: Provider-unique event id. The idempotency key.
+          example: evt_01HZ3
+        provider_ref: { type: string, example: sbx_9f2c1a }
+        amount: { type: integer, format: int64, example: 50000 }
+        status: { type: string, enum: [paid, failed, expired] }
+        occurred_at: { type: string, format: date-time }
+
+    Product:
+      type: object
+      properties:
+        id: { type: integer, format: int64, example: 7 }
+        photo_url: { type: string, format: uri, example: 'https://cdn.example.com/lampu.png' }
+        name: { type: string, example: Lampu Meja }
+        description: { type: string, example: 'Lampu meja kayu, 40 cm.' }
+        category: { type: string, example: rumah }
+        price: { type: integer, format: int64, example: 150000 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ProductInput:
+      type: object
+      required: [name, category, price]
+      properties:
+        photo_url:
+          type: string
+          description: Empty string clears the photo. Otherwise an `http`/`https` URL.
+          example: 'https://cdn.example.com/lampu.png'
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        category: { type: string, minLength: 1, maxLength: 80 }
+        price: { type: integer, format: int64, minimum: 0, example: 150000 }
+    DashboardSummary:
+      type: object
+      properties:
+        balance: { type: integer, format: int64, example: 150000 }
+        topups_this_month: { type: integer, format: int64, example: 50000 }
+        transactions_this_month: { type: integer, example: 3 }
+        products: { type: integer, format: int64, example: 24 }
+
+security:
+  - sessionCookie: []

@@ -1,4 +1,5 @@
 DATABASE_URL ?= postgres://sumoslop:sumoslop@localhost:5432/sumoslop?sslmode=disable
+# In-container migrations talk to the compose service name, not to the host port.
 MIGRATE ?= docker compose run --rm migrate
 
 .PHONY: run test test-integration migrate-up migrate-down lint
@@ -13,10 +14,10 @@ test-integration:
 	go test -tags integration ./... -race
 
 migrate-up:
-	$(MIGRATE) -path /migrations -database "$(DATABASE_URL)" up
+	$(MIGRATE) up
 
 migrate-down:
-	$(MIGRATE) -path /migrations -database "$(DATABASE_URL)" down 1
+	$(MIGRATE) down 1
 
 lint:
 	go vet ./...

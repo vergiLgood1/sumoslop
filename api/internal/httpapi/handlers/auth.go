@@ -37,7 +37,6 @@ func NewAuth(svc AuthService, cfg config.Config, limiter *middleware.Limiter) *A
 }
 
 type sessionPayload struct {
-	user.User
 	ID        uuid.UUID `json:"id"`
 	Email     string    `json:"email"`
 	Name      string    `json:"name"`

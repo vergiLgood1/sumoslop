@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"sumoslop/api/internal/store"
 
@@ -60,5 +61,16 @@ func TestInTxRollsBackOnError(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("rollback failed, rows = %d", n)
+	}
+}
+
+func TestTimestampsScanAsUTC(t *testing.T) {
+	pool := testPool(t)
+	var now time.Time
+	if err := pool.QueryRow(context.Background(), `SELECT now()`).Scan(&now); err != nil {
+		t.Fatal(err)
+	}
+	if now.Location() != time.UTC {
+		t.Fatalf("scan location=%s, want UTC so the JSON contract stays stable", now.Location())
 	}
 }

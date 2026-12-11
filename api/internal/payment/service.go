@@ -40,7 +40,7 @@ func (s *Service) CreateTopup(ctx context.Context, userID uuid.UUID, amount int6
 		})
 	}
 
-	expires := s.now().Add(topupTTL)
+	expires := s.now().UTC().Add(topupTTL)
 	var out Topup
 	err := s.pool.InTx(ctx, func(tx pgx.Tx) error {
 		id, err := store.InsertTopup(ctx, tx, userID, amount, s.name, expires)
@@ -62,7 +62,7 @@ func (s *Service) CreateTopup(ctx context.Context, userID uuid.UUID, amount int6
 		out = Topup{
 			ID: id, Amount: amount, Status: "pending", Provider: s.name,
 			ProviderRef: res.ProviderRef, PaymentURL: res.PaymentURL,
-			ExpiresAt: expires, CreatedAt: s.now(),
+			ExpiresAt: expires, CreatedAt: s.now().UTC(),
 		}
 		return nil
 	})
