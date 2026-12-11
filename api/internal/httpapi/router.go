@@ -17,6 +17,7 @@ type Deps struct {
 	Session        middleware.SessionReader
 	CookieName     string
 	Limiter        *middleware.Limiter
+	Me             *handlers.Me
 }
 
 // NewRouter wires every route the API exposes.
@@ -43,6 +44,11 @@ func NewRouter(deps Deps) http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequireAuth(deps.Session, deps.CookieName))
+			if deps.Me != nil {
+				r.Get("/me", deps.Me.Get)
+				r.Patch("/me", deps.Me.Patch)
+				r.Post("/me/password", deps.Me.ChangePassword)
+			}
 		})
 	})
 

@@ -20,7 +20,7 @@ import (
 type fakeAuth struct{}
 
 var fixedUser = user.User{
-	ID: uuid.MustParse("11111111-1111-1111-1111-111111111111"),
+	ID:    uuid.MustParse("11111111-1111-1111-1111-111111111111"),
 	Email: "a@b.c", Name: "A", Role: user.RoleUser, Status: user.StatusActive,
 	CreatedAt: time.Now(), UpdatedAt: time.Now(),
 }

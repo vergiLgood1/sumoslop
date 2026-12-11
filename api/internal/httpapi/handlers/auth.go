@@ -11,8 +11,8 @@ import (
 
 	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
-	"sumoslop/api/internal/httpx"
 	"sumoslop/api/internal/httpapi/middleware"
+	"sumoslop/api/internal/httpx"
 	"sumoslop/api/internal/user"
 )
 

@@ -13,6 +13,7 @@ import (
 	"sumoslop/api/internal/httpapi/middleware"
 	"sumoslop/api/internal/redisx"
 	"sumoslop/api/internal/store"
+	"sumoslop/api/internal/user"
 )
 
 func main() {
@@ -37,6 +38,7 @@ func main() {
 	}
 
 	authSvc := auth.NewService(pool, cfg)
+	userSvc := user.NewService(pool)
 	limiter := middleware.NewLimiter(rdb)
 
 	router := httpapi.NewRouter(httpapi.Deps{
@@ -45,6 +47,7 @@ func main() {
 		Session:        authSvc,
 		CookieName:     cfg.SessionCookie,
 		Limiter:        limiter,
+		Me:             handlers.NewMe(userSvc, authSvc, cfg.SessionCookie),
 		Health: func() error {
 			return pool.Ping(ctx)
 		},
