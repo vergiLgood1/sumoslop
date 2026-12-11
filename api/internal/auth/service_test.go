@@ -4,7 +4,6 @@ package auth_test
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -12,23 +11,15 @@ import (
 	"sumoslop/api/internal/config"
 	"sumoslop/api/internal/httpx"
 	"sumoslop/api/internal/store"
+	"sumoslop/api/internal/store/storetest"
 	"sumoslop/api/internal/user"
 )
 
 func newTestService(t *testing.T) (*auth.Service, *store.Pool) {
 	t.Helper()
-	url := os.Getenv("DATABASE_URL")
-	if url == "" {
-		url = "postgres://sumoslop:sumoslop@localhost:5432/sumoslop?sslmode=disable"
-	}
-	pool, err := store.Open(context.Background(), url)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(context.Background(), `TRUNCATE users, sessions, wallets, ledger_entries, topups, payment_events, audit_logs, products RESTART IDENTITY CASCADE`); err != nil {
-		t.Fatalf("truncate: %v", err)
-	}
+	pool := storetest.Open(t)
+	storetest.Lock(t, pool)
+	storetest.Reset(t, pool)
 	cfg := config.Config{SessionTTL: time.Hour}
 	return auth.NewService(pool, cfg), pool
 }
