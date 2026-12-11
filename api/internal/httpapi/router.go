@@ -18,6 +18,7 @@ type Deps struct {
 	CookieName     string
 	Limiter        *middleware.Limiter
 	Me             *handlers.Me
+	Wallet         *handlers.Wallet
 }
 
 // NewRouter wires every route the API exposes.
@@ -48,6 +49,10 @@ func NewRouter(deps Deps) http.Handler {
 				r.Get("/me", deps.Me.Get)
 				r.Patch("/me", deps.Me.Patch)
 				r.Post("/me/password", deps.Me.ChangePassword)
+			}
+			if deps.Wallet != nil {
+				r.Get("/wallet", deps.Wallet.Balance)
+				r.Get("/wallet/transactions", deps.Wallet.Transactions)
 			}
 		})
 	})
