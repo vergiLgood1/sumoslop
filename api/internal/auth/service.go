@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"sumoslop/api/internal/audit"
 	"sumoslop/api/internal/config"
 	"sumoslop/api/internal/httpx"
 	"sumoslop/api/internal/store"
@@ -34,13 +35,20 @@ type Session struct {
 
 // Service implements registration, login, session lookup and password changes.
 type Service struct {
-	pool *store.Pool
-	cfg  config.Config
+	pool    *store.Pool
+	cfg     config.Config
+	auditor *audit.Service
 }
 
 // NewService wires the service to its storage and configuration.
 func NewService(pool *store.Pool, cfg config.Config) *Service {
 	return &Service{pool: pool, cfg: cfg}
+}
+
+// WithAudit attaches an audit log. It returns the receiver for chaining.
+func (s *Service) WithAudit(a *audit.Service) *Service {
+	s.auditor = a
+	return s
 }
 
 const minPasswordLen = 8
@@ -104,6 +112,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*Session, 
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			DummyVerify(password)
+			s.auditor.Log(ctx, audit.Entry{Action: "auth.login_failed", Target: strings.ToLower(email)})
 			return nil, httpx.Unauthorized()
 		}
 		return nil, err
@@ -119,6 +128,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*Session, 
 	}
 	ok, err := VerifyPassword(stored, password)
 	if err != nil || !ok {
+		s.auditor.Log(ctx, audit.Entry{Action: "auth.login_failed", Target: u.Email})
 		return nil, httpx.Unauthorized()
 	}
 
@@ -146,6 +156,9 @@ func (s *Service) SessionByToken(ctx context.Context, rawToken string) (*Session
 		return nil, err
 	}
 	if row.User.Status == user.StatusSuspended {
+		// Defence in depth: a suspended account must not keep usable session rows, even if
+		// the suspension happened outside the admin endpoint.
+		_ = store.DeleteSessionsForUser(ctx, s.pool, row.User.ID)
 		return nil, httpx.Unauthorized()
 	}
 	return &Session{RawToken: rawToken, User: row.User, ExpiresAt: row.ExpiresAt}, nil
@@ -168,7 +181,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, oldPass,
 	if err != nil {
 		return err
 	}
-	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
+	err = s.pool.InTx(ctx, func(tx pgx.Tx) error {
 		if err := store.UpdatePassword(ctx, tx, userID, hash); err != nil {
 			return err
 		}
@@ -177,6 +190,10 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, oldPass,
 		}
 		return store.DeleteOtherSessions(ctx, tx, userID, HashToken(currentToken))
 	})
+	if err == nil {
+		s.auditor.Log(ctx, audit.Entry{ActorID: &userID, Action: "auth.password_changed"})
+	}
+	return err
 }
 
 func (s *Service) issue(ctx context.Context, db store.DBTX, u user.User, ip, ua string) (*Session, error) {

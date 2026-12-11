@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 
+	"sumoslop/api/internal/audit"
 	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
 	"sumoslop/api/internal/dashboard"
@@ -41,7 +42,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	authSvc := auth.NewService(pool, cfg)
+	auditSvc := audit.NewService(pool)
+	authSvc := auth.NewService(pool, cfg).WithAudit(auditSvc)
 	userSvc := user.NewService(pool)
 	walletSvc := wallet.NewService(pool)
 	paymentProvider := payment.NewSandbox(cfg.SandboxBaseURL, payment.Signature{Secret: cfg.WebhookSecret})
@@ -63,6 +65,7 @@ func main() {
 		Webhook:        handlers.NewWebhook(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}),
 		Product:        handlers.NewProduct(productSvc),
 		Dashboard:      handlers.NewDashboard(dashboardSvc),
+		Users:          handlers.NewUsers(userSvc),
 		Health: func() error {
 			return pool.Ping(ctx)
 		},

@@ -25,6 +25,7 @@ type Deps struct {
 	Webhook        *handlers.Webhook
 	Product        *handlers.Product
 	Dashboard      *handlers.Dashboard
+	Users          *handlers.Users
 }
 
 // NewRouter wires every route the API exposes.
@@ -81,13 +82,19 @@ func NewRouter(deps Deps) http.Handler {
 				r.Get("/dashboard/summary", deps.Dashboard.Summary)
 			}
 
-			if deps.Product != nil {
+			if deps.Product != nil || deps.Users != nil {
 				r.Group(func(r chi.Router) {
 					r.Use(middleware.RequireAdmin(deps.Session, deps.CookieName))
-					r.Post("/products", deps.Product.Create)
-					r.Patch("/products/{id}", deps.Product.Update)
-					r.Put("/products/{id}", deps.Product.Update)
-					r.Delete("/products/{id}", deps.Product.Delete)
+					if deps.Product != nil {
+						r.Post("/products", deps.Product.Create)
+						r.Patch("/products/{id}", deps.Product.Update)
+						r.Put("/products/{id}", deps.Product.Update)
+						r.Delete("/products/{id}", deps.Product.Delete)
+					}
+					if deps.Users != nil {
+						r.Get("/users", deps.Users.List)
+						r.Patch("/users/{id}", deps.Users.Patch)
+					}
 				})
 			}
 		})

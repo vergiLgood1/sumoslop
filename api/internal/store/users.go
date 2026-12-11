@@ -8,11 +8,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"sumoslop/api/internal/apperr"
 	"sumoslop/api/internal/user"
 )
 
 // ErrNotFound reports a missing row.
-var ErrNotFound = errors.New("not found")
+var ErrNotFound = apperr.ErrNotFound
 
 // CreateUserInput carries the values needed to insert an account.
 type CreateUserInput struct {

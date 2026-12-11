@@ -20,6 +20,8 @@ type UpdateInput struct {
 type Repository interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	UpdateProfile(ctx context.Context, id uuid.UUID, name string, imageURL *string) (User, error)
+	List(ctx context.Context, p ListParams) ([]User, int, error)
+	ApplyAdminUpdate(ctx context.Context, in AdminUpdate) (User, error)
 }
 
 // Service reads and updates accounts.
