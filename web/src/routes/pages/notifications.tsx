@@ -1,5 +1,5 @@
-import { PagePlaceholder } from './page-placeholder';
+import { NotificationsPage as NotificationsFeaturePage } from '@/features/notifications/components/notifications-page';
 
 export function NotificationsPage() {
-  return <PagePlaceholder title='Notifikasi' />;
+  return <NotificationsFeaturePage />;
 }

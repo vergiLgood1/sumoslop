@@ -1,5 +1,5 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { Navigate } from 'react-router';
 
 export function FormsPage() {
-  return <PagePlaceholder title='Form' />;
+  return <Navigate to='basic' replace />;
 }

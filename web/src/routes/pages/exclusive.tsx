@@ -1,5 +1,5 @@
-import { PagePlaceholder } from './page-placeholder';
+import { ExclusiveView } from '@/features/exclusive/components/exclusive-view';
 
 export function ExclusivePage() {
-  return <PagePlaceholder title='Exclusive' />;
+  return <ExclusiveView />;
 }

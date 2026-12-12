@@ -1,5 +1,5 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { WorkspacesTeamView } from '@/features/workspaces/components/team-view';
 
 export function WorkspacesTeamPage() {
-  return <PagePlaceholder title='Tim' />;
+  return <WorkspacesTeamView />;
 }

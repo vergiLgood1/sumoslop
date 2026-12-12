@@ -1,5 +1,5 @@
-import { PagePlaceholder } from './page-placeholder';
+import { ChatViewPage } from '@/features/chat/components/chat-view-page';
 
 export function ChatPage() {
-  return <PagePlaceholder title='Chat' />;
+  return <ChatViewPage />;
 }

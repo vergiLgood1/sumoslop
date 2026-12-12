@@ -1,5 +1,5 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { IconsViewPage } from '@/features/elements/components/icons-view-page';
 
 export function ElementsIconsPage() {
-  return <PagePlaceholder title='Ikon' />;
+  return <IconsViewPage />;
 }

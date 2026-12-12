@@ -1,5 +1,5 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { WorkspacesView } from '@/features/workspaces/components/workspaces-view';
 
 export function WorkspacesPage() {
-  return <PagePlaceholder title='Workspaces' />;
+  return <WorkspacesView />;
 }

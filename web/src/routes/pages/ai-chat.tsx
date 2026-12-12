@@ -1,5 +1,9 @@
-import { PagePlaceholder } from './page-placeholder';
+import { AiChatDemo } from '@/features/ai-chat/components/ai-chat-demo';
 
 export function AiChatPage() {
-  return <PagePlaceholder title='AI Chat' />;
+  return (
+    <div className='flex min-h-0 flex-1 p-4 md:p-6'>
+      <AiChatDemo />
+    </div>
+  );
 }

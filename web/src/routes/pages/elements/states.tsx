@@ -1,5 +1,5 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { StatesViewPage } from '@/features/elements/components/states-view-page';
 
 export function ElementsStatesPage() {
-  return <PagePlaceholder title='Status states' />;
+  return <StatesViewPage />;
 }

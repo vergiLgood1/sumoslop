@@ -1,12 +1,13 @@
 
+import { Link, useNavigate } from 'react-router';
+
 import { Icons } from '@/components/icons';
-import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { NotificationCard } from '@/components/ui/notification-card';
+
 import { useNotificationStore } from '../utils/store';
-import { useNavigate } from 'react-router';
 import {
   Empty,
   EmptyDescription,

@@ -1,5 +1,5 @@
-import { PagePlaceholder } from './page-placeholder';
+import KanbanViewPage from '@/features/kanban/components/kanban-view-page';
 
 export function KanbanPage() {
-  return <PagePlaceholder title='Kanban' />;
+  return <KanbanViewPage />;
 }
