@@ -1,4 +1,3 @@
-import { NuqsAdapter } from 'nuqs/adapters/react-router/v7';
 import { Outlet } from 'react-router';
 
 import Providers from '@/components/layout/providers';
@@ -11,11 +10,9 @@ export function RootLayout({ authValue }: { authValue?: AuthContextValue }) {
   return (
     <Providers activeThemeValue={DEFAULT_THEME} authValue={authValue}>
       <ThemeProvider attribute='class' defaultTheme='system' enableSystem disableTransitionOnChange>
-        <NuqsAdapter>
-          <div className='bg-background overflow-x-hidden overscroll-none font-sans antialiased'>
-            <Outlet />
-          </div>
-        </NuqsAdapter>
+        <div className='bg-background overflow-x-hidden overscroll-none font-sans antialiased'>
+          <Outlet />
+        </div>
         <Toaster />
       </ThemeProvider>
     </Providers>
