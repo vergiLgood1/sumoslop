@@ -26,6 +26,8 @@ export type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (input: SignUpInput) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Adopt an account the API just returned (a saved profile) without a second boot fetch. */
+  updateUser: (user: SessionUser) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -117,6 +119,12 @@ export function AuthProvider({
     applySession(null);
   }, []);
 
+  const updateUser = useCallback((user: SessionUser) => {
+    // The profile endpoint already returned the fresh account; adopting it keeps the
+    // sidebar and any other reader in step without a second session fetch.
+    setPayload((current) => (current ? { ...current, user } : current));
+  }, []);
+
   const provided = useMemo<AuthContextValue>(
     () => ({
       user: payload?.user ?? null,
@@ -127,9 +135,10 @@ export function AuthProvider({
       isSignedIn: value ? value.isSignedIn : Boolean(payload?.user),
       signIn,
       signUp,
-      signOut
+      signOut,
+      updateUser
     }),
-    [payload, isLoaded, value, signIn, signUp, signOut]
+    [payload, isLoaded, value, signIn, signUp, signOut, updateUser]
   );
 
   return <AuthContext.Provider value={value ?? provided}>{children}</AuthContext.Provider>;

@@ -1,5 +1,6 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { Navigate } from 'react-router';
 
-export function SettingsPage() {
-  return <PagePlaceholder title='Pengaturan' />;
+/** `/dashboard/settings` lands on the first section, like the reference kit. */
+export function SettingsIndexPage() {
+  return <Navigate to='profile' replace />;
 }

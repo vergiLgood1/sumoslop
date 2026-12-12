@@ -1,5 +1,5 @@
-import { PagePlaceholder } from '../page-placeholder';
+import { AppearanceForm } from '@/features/settings/components/appearance-form';
 
 export function SettingsAppearancePage() {
-  return <PagePlaceholder title='Tampilan' />;
+  return <AppearanceForm />;
 }

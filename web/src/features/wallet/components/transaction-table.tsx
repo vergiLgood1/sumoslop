@@ -59,11 +59,13 @@ export function TransactionTable({
     <div className='space-y-4'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <p className='text-sm font-medium'>Riwayat transaksi</p>
-        <Select value={kind} onValueChange={(value) => onKindChange(String(value))}>
+        <Select
+          items={kindOptions}
+          value={kind}
+          onValueChange={(value) => onKindChange(String(value))}
+        >
           <SelectTrigger className='w-40' aria-label='Filter jenis transaksi'>
-            <SelectValue>
-              {(value) => kindOptions.find((option) => option.value === value)?.label ?? 'Semua jenis'}
-            </SelectValue>
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {kindOptions.map((option) => (

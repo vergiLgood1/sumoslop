@@ -21,7 +21,8 @@ const signedIn: AuthContextValue = {
   isSignedIn: true,
   signIn: async () => {},
   signUp: async () => {},
-  signOut: async () => {}
+  signOut: async () => {},
+  updateUser: () => {}
 };
 
 const ROUTES = [

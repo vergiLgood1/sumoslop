@@ -118,11 +118,13 @@ export function UsersTable({
             aria-label='Cari pengguna'
           />
         </div>
-        <Select value={role} onValueChange={(value) => onRoleChange(String(value))}>
+        <Select
+          items={[{ value: 'all', label: 'Semua peran' }, ...userRoleOptions]}
+          value={role}
+          onValueChange={(value) => onRoleChange(String(value))}
+        >
           <SelectTrigger className='w-40' aria-label='Filter peran'>
-            <SelectValue>
-              {(value) => userRoleOptions.find((option) => option.value === value)?.label ?? 'Semua peran'}
-            </SelectValue>
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value='all'>Semua peran</SelectItem>
@@ -133,11 +135,13 @@ export function UsersTable({
             ))}
           </SelectContent>
         </Select>
-        <Select value={sort} onValueChange={(value) => onSortChange(String(value))}>
+        <Select
+          items={userSortOptions}
+          value={sort}
+          onValueChange={(value) => onSortChange(String(value))}
+        >
           <SelectTrigger className='w-40' aria-label='Urutkan'>
-            <SelectValue>
-              {(value) => userSortOptions.find((option) => option.value === value)?.label ?? 'Terbaru'}
-            </SelectValue>
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {userSortOptions.map((option) => (

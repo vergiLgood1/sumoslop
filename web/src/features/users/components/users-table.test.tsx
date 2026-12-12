@@ -99,4 +99,13 @@ describe('UsersTable', () => {
 
     expect(screen.getByText('Tidak ada pengguna yang cocok.')).toBeInTheDocument();
   });
+
+  it('labels the selected filter instead of printing its raw value', () => {
+    renderTable();
+
+    expect(screen.getByRole('combobox', { name: 'Filter peran' })).toHaveTextContent(
+      'Semua peran'
+    );
+    expect(screen.getByRole('combobox', { name: 'Urutkan' })).toHaveTextContent('Terbaru');
+  });
 });

@@ -95,13 +95,13 @@ export function ProductTable({
             aria-label='Cari produk'
           />
         </div>
-        <Select value={category} onValueChange={(value) => onCategoryChange(String(value))}>
+        <Select
+          items={[{ value: 'all', label: 'Semua kategori' }, ...categoryOptions]}
+          value={category}
+          onValueChange={(value) => onCategoryChange(String(value))}
+        >
           <SelectTrigger className='w-40' aria-label='Filter kategori'>
-            <SelectValue>
-              {(value) =>
-                categoryOptions.find((option) => option.value === value)?.label ?? 'Semua kategori'
-              }
-            </SelectValue>
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value='all'>Semua kategori</SelectItem>
@@ -112,11 +112,9 @@ export function ProductTable({
             ))}
           </SelectContent>
         </Select>
-        <Select value={sort} onValueChange={(value) => onSortChange(String(value))}>
+        <Select items={sortOptions} value={sort} onValueChange={(value) => onSortChange(String(value))}>
           <SelectTrigger className='w-44' aria-label='Urutkan'>
-            <SelectValue>
-              {(value) => sortOptions.find((option) => option.value === value)?.label ?? 'Terbaru'}
-            </SelectValue>
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {sortOptions.map((option) => (

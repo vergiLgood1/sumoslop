@@ -33,8 +33,9 @@ import {
   ReactQueryPage,
   SettingsAccountPage,
   SettingsAppearancePage,
+  SettingsIndexPage,
+  SettingsLayout,
   SettingsNotificationsPage,
-  SettingsPage,
   SettingsProfilePage,
   SignInPage,
   SignUpPage,
@@ -79,11 +80,17 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
             { path: 'profile', element: <ProfilePage /> },
             { path: 'billing', element: <BillingPage /> },
             { path: 'exclusive', element: <ExclusivePage /> },
-            { path: 'settings', element: <SettingsPage /> },
-            { path: 'settings/profile', element: <SettingsProfilePage /> },
-            { path: 'settings/account', element: <SettingsAccountPage /> },
-            { path: 'settings/appearance', element: <SettingsAppearancePage /> },
-            { path: 'settings/notifications', element: <SettingsNotificationsPage /> },
+            {
+              path: 'settings',
+              element: <SettingsLayout />,
+              children: [
+                { index: true, element: <SettingsIndexPage /> },
+                { path: 'profile', element: <SettingsProfilePage /> },
+                { path: 'account', element: <SettingsAccountPage /> },
+                { path: 'appearance', element: <SettingsAppearancePage /> },
+                { path: 'notifications', element: <SettingsNotificationsPage /> }
+              ]
+            },
             { path: 'workspaces', element: <WorkspacesPage /> },
             { path: 'workspaces/team', element: <WorkspacesTeamPage /> },
             { path: 'elements/states', element: <ElementsStatesPage /> },

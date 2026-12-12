@@ -103,6 +103,25 @@ describe('AuthProvider', () => {
     expect(result.current.user?.email).toBe('ani@example.com');
   });
 
+  it('adopts a saved profile without refetching the session', async () => {
+    mocked.fetchSession.mockResolvedValue(session);
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <AuthProvider>{children}</AuthProvider>
+    );
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.isSignedIn).toBe(true));
+
+    act(() => {
+      result.current.updateUser({ ...session.user, name: 'Ani Setiawan' });
+    });
+
+    expect(result.current.user?.name).toBe('Ani Setiawan');
+    // The shell already holds the account; a second round trip would only race it.
+    expect(mocked.fetchSession).toHaveBeenCalledTimes(1);
+  });
+
   it('signOut clears local state even when the logout call fails', async () => {
     mocked.fetchSession.mockResolvedValue(session);
     mocked.logout.mockRejectedValue(new Error('offline'));

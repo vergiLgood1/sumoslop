@@ -24,7 +24,8 @@ const baseAuth: AuthContextValue = {
   isSignedIn: true,
   signIn: async () => {},
   signUp: async () => {},
-  signOut: async () => {}
+  signOut: async () => {},
+  updateUser: () => {}
 };
 
 function renderSidebar(value: Partial<AuthContextValue> = {}) {
