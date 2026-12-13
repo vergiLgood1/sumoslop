@@ -16,9 +16,9 @@ bun install
 bun run dev          # http://localhost:5173
 ```
 
-`vite.config.ts` proxies `/api` and `/sandbox` to `VITE_API_URL` (default
+`vite.config.ts` proxies `/api` and `/sandbox` to `DEV_PROXY_TARGET` (default
 `http://localhost:8080`), so the browser stays same-origin in development. Copy
-`.env.example` to `.env.local` only when the API lives elsewhere.
+`.env.example` to `.env.local` when the API is not on localhost.
 
 ## Scripts
 
@@ -39,8 +39,9 @@ code on navigation.
 | Variable | When | Meaning |
 |---|---|---|
 | `VITE_API_URL` | build time | Base URL for API calls. Unset means `/api/v1` (same origin). |
+| `DEV_PROXY_TARGET` | dev server | Origin the dev proxy forwards `/api` and `/sandbox` to. Default `http://localhost:8080`. |
 
-The value is inlined into the bundle by Vite; changing it requires a rebuild.
+`VITE_API_URL` is inlined into the bundle by Vite; changing it requires a rebuild.
 
 ## Auth and access
 
@@ -64,8 +65,9 @@ docker build --build-arg VITE_API_URL=https://api.example.com/api/v1 -t sumoslop
 ```
 
 `nginx.conf` falls back to `index.html` for client-side routes and caches fingerprinted
-assets for a year. Uncomment its `/api/` block to proxy to a sibling API container
-instead of setting `VITE_API_URL`.
+assets for a year. It proxies `/api` and `/sandbox` to an `api:8080` upstream, so a
+default image works next to an API container on the same Docker network; set
+`VITE_API_URL` instead when the API is somewhere else.
 
 ## Layout
 

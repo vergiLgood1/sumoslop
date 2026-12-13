@@ -33,6 +33,7 @@ export function CheckboxGroupField({
 }) {
   const field = useFieldContext<string[]>();
   const isInvalid = useFieldInvalid();
+  const values = field.state.value ?? [];
 
   return (
     <FieldSet>
@@ -50,12 +51,12 @@ export function CheckboxGroupField({
               disabled={opt.disabled}
               aria-invalid={isInvalid}
               aria-describedby={isInvalid ? `${field.name}-error` : undefined}
-              checked={field.state.value.includes(opt.value)}
+              checked={values.includes(opt.value)}
               onCheckedChange={(checked) => {
                 if (checked) {
                   field.pushValue(opt.value);
                 } else {
-                  const index = field.state.value.indexOf(opt.value);
+                  const index = values.indexOf(opt.value);
                   if (index > -1) {
                     field.removeValue(index);
                   }

@@ -43,7 +43,7 @@ export const useChatStore = create<ChatState>()(
         minute: '2-digit'
       });
       const outgoing: Message = {
-        id: 'outgoing-' + Date.now().toString(),
+        id: 'outgoing-' + crypto.randomUUID(),
         sender: 'user',
         author: 'You',
         text: text.trim(),

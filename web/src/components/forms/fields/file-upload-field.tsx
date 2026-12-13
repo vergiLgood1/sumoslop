@@ -11,10 +11,13 @@ export function FileUploadField({
   description,
   required,
   maxSize = 5 * 1024 * 1024,
-  maxFiles = 1
+  maxFiles = 1,
+  accept = '*/*'
 }: BaseFieldProps & {
   maxSize?: number;
   maxFiles?: number;
+  /** Input `accept` value; defaults to any file. */
+  accept?: string;
 }) {
   const field = useFieldContext<File[] | undefined>();
   const isInvalid = useFieldInvalid();
@@ -31,6 +34,7 @@ export function FileUploadField({
         onValueChange={(files) => field.handleChange(files)}
         maxSize={maxSize}
         maxFiles={maxFiles}
+        accept={accept}
         invalid={isInvalid}
       />
       {description && <FieldDescription>{description}</FieldDescription>}
@@ -50,6 +54,7 @@ function FileUploader({
   onValueChange,
   maxSize,
   maxFiles,
+  accept,
   invalid
 }: {
   id: string;
@@ -57,6 +62,7 @@ function FileUploader({
   onValueChange?: (files: File[]) => void;
   maxSize: number;
   maxFiles: number;
+  accept: string;
   invalid?: boolean;
 }) {
   const files = value ?? [];
@@ -102,7 +108,7 @@ function FileUploader({
           name={id}
           type='file'
           multiple={maxFiles > 1}
-          accept='image/*'
+          accept={accept}
           disabled={isDisabled}
           onChange={handleChange}
           aria-invalid={invalid}

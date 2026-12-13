@@ -11,7 +11,6 @@ export function Messenger() {
     conversations,
     selectedConversationId,
     draft,
-    replyCursor,
     selectConversation,
     setDraft,
     sendMessage,
@@ -29,7 +28,7 @@ export function Messenger() {
     setAttachments([]);
   }
   const shouldReduceMotion = useReducedMotion();
-  const replyTimeoutRef = useRef<number | null>(null);
+  const replyTimeoutsRef = useRef<Set<number>>(new Set());
   const selectedRef = useRef(selectedConversationId);
 
   useEffect(() => {
@@ -37,10 +36,10 @@ export function Messenger() {
   }, [selectedConversationId]);
 
   useEffect(() => {
+    const timeouts = replyTimeoutsRef.current;
     return () => {
-      if (replyTimeoutRef.current) {
-        window.clearTimeout(replyTimeoutRef.current);
-      }
+      timeouts.forEach((id) => window.clearTimeout(id));
+      timeouts.clear();
     };
   }, []);
 
@@ -71,31 +70,34 @@ export function Messenger() {
       const autoReplies = active.autoReplies;
       if (!autoReplies.length) return;
 
-      const cursor = replyCursor[conversationId] ?? 0;
-      const nextReply = autoReplies[cursor % autoReplies.length];
       const delay = shouldReduceMotion ? 0 : 900;
+      const timeoutId = window.setTimeout(() => {
+        replyTimeoutsRef.current.delete(timeoutId);
 
-      replyTimeoutRef.current = window.setTimeout(() => {
+        // Read the cursor when the reply fires, so two quick sends queue two different
+        // replies instead of both closing over the same one.
+        const cursor = useChatStore.getState().replyCursor[conversationId] ?? 0;
+        const reply = autoReplies[cursor % autoReplies.length];
         const timestamp = new Date().toLocaleTimeString('en-US', {
           hour: '2-digit',
           minute: '2-digit'
         });
         const incoming: Message = {
-          id: 'incoming-' + Date.now().toString(),
+          id: 'incoming-' + crypto.randomUUID(),
           sender: 'contact',
           author: active.name,
-          text: nextReply,
+          text: reply,
           timestamp
         };
 
         addIncomingMessage(conversationId, incoming);
         advanceReplyCursor(conversationId);
       }, delay);
+      replyTimeoutsRef.current.add(timeoutId);
     },
     [
       draft,
       attachments,
-      replyCursor,
       shouldReduceMotion,
       getActiveConversation,
       sendMessage,

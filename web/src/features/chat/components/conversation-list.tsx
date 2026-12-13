@@ -68,7 +68,7 @@ export function ConversationList({ conversations, selectedId, onSelect }: Conver
       <div
         className='flex-1 space-y-2 overflow-y-auto pr-1'
         aria-label='Conversation list'
-        role='list'
+        role='group'
       >
         {filtered.length === 0 ? (
           <p className='text-muted-foreground py-8 text-center text-xs'>No conversations found</p>
@@ -88,7 +88,6 @@ export function ConversationList({ conversations, selectedId, onSelect }: Conver
                   ? 'border-primary/40 bg-primary/10'
                   : 'bg-background/70 hover:border-border/40 hover:bg-muted/40'
               )}
-              role='listitem'
             >
               <div className='relative shrink-0'>
                 <Avatar className='border-border/40 bg-background/80 text-foreground h-10 w-10 rounded-2xl border'>

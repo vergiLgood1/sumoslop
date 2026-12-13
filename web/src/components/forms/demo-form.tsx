@@ -453,6 +453,7 @@ export default function DemoForm() {
                 <field.FileUploadField
                   label='Profile Picture'
                   description='Drag & drop or click to upload (max 5MB)'
+                  accept='image/*'
                   maxSize={5000000}
                   maxFiles={1}
                 />

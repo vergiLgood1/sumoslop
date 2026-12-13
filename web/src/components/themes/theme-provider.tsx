@@ -88,19 +88,13 @@ export default function ThemeProvider({
 
   useEffect(() => {
     applyTheme(theme);
-  }, [theme]);
+  }, [theme, systemTheme]);
 
   useEffect(() => {
     const media = window.matchMedia?.(DARK_QUERY);
     if (!media) return;
 
-    const onChange = () => {
-      setSystemTheme(media.matches ? 'dark' : 'light');
-      setThemeState((current) => {
-        if (current === 'system') applyTheme('system');
-        return current;
-      });
-    };
+    const onChange = () => setSystemTheme(media.matches ? 'dark' : 'light');
 
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);

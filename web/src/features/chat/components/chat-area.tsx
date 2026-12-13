@@ -43,10 +43,11 @@ export function ChatArea({
     };
 
     if (behavior === 'smooth') {
-      requestAnimationFrame(scrollToBottom);
-    } else {
-      scrollToBottom();
+      const frame = requestAnimationFrame(scrollToBottom);
+      return () => cancelAnimationFrame(frame);
     }
+
+    scrollToBottom();
   }, [conversation.messages, shouldReduceMotion]);
 
   useEffect(() => {
