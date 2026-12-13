@@ -9,7 +9,7 @@ import type { AuthContextValue } from '@/features/auth/context';
 export function RootLayout({ authValue }: { authValue?: AuthContextValue }) {
   return (
     <Providers activeThemeValue={DEFAULT_THEME} authValue={authValue}>
-      <ThemeProvider attribute='class' defaultTheme='system' enableSystem disableTransitionOnChange>
+      <ThemeProvider defaultTheme='system'>
         <div className='bg-background overflow-x-hidden overscroll-none font-sans antialiased'>
           <Outlet />
         </div>

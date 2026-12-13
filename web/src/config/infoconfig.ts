@@ -6,47 +6,26 @@ export const workspacesInfoContent: InfobarContent = {
     {
       title: 'Overview',
       description:
-        'The Workspaces page allows you to manage your workspaces and switch between them. This feature is powered by Clerk Organizations, which enables multi-tenant workspace management. You can view all available workspaces, create new ones, and switch your active workspace.',
-      links: [
-        {
-          title: 'Clerk Organizations Documentation',
-          url: 'https://clerk.com/docs/organizations/overview'
-        }
-      ]
-    },
-    {
-      title: 'Creating Workspaces',
-      description:
-        'To create a new workspace, click the "Create Organization" button. You will be prompted to enter a workspace name and configure initial settings. Once created, you can switch to the new workspace and start managing it.',
-      links: [
-        {
-          title: 'Multi-tenant Authentication Guide',
-          url: 'https://clerk.com/blog/how-to-build-multitenant-authentication-with-clerk'
-        }
-      ]
-    },
-    {
-      title: 'Switching Workspaces',
-      description:
-        'You can switch between workspaces by clicking on a workspace in the list. The selected workspace becomes your active organization context, and all organization-specific features will use this workspace.',
+        'Every account belongs to exactly one workspace, and the API scopes every request to it. This page shows the workspace your session is signed into, with its name, slug and ID.',
       links: []
     },
     {
-      title: 'Workspace Features',
+      title: 'Team Members',
       description:
-        'Each workspace operates independently with its own team members, roles, permissions, and billing. This allows you to manage multiple projects or teams within a single account while keeping their data and settings separate.',
+        'Open Team Management to see who has access to the workspace and the role each member holds. Admins can invite people; the API decides what the invite may grant.',
+      links: [{ title: 'Team Management', url: '/dashboard/workspaces/team' }]
+    },
+    {
+      title: 'Workspace Data',
+      description:
+        'Products, users, the wallet and its transactions all belong to the workspace. Nothing is shared between accounts, and the server checks the workspace on every request.',
       links: []
     },
     {
-      title: 'Server-Side Permission Checks',
+      title: 'Server-Side Permissions',
       description:
-        "This application follows Clerk's recommended patterns for multi-tenant authentication. Server-side permission checks ensure that users can only access resources for their active organization.",
-      links: [
-        {
-          title: 'Clerk Organizations Documentation',
-          url: 'https://clerk.com/docs/organizations/overview'
-        }
-      ]
+        'The session payload carries the role, permissions and plan used to hide controls this account cannot use. Every mutation is still checked by the API; the sidebar filter is only there to avoid dead ends.',
+      links: [{ title: 'Settings', url: '/dashboard/settings' }]
     }
   ]
 };
@@ -57,110 +36,25 @@ export const teamInfoContent: InfobarContent = {
     {
       title: 'Overview',
       description:
-        "The Team Management page allows you to manage your workspace team, including members, roles, security settings, and more. This page provides comprehensive organization management through Clerk's OrganizationProfile component.",
-      links: [
-        {
-          title: 'Clerk Organizations Documentation',
-          url: 'https://clerk.com/docs/organizations/overview'
-        }
-      ]
-    },
-    {
-      title: 'Managing Team Members',
-      description:
-        'You can add, remove, and manage team members from this page. Invite new members by email, assign roles, and control their access levels. Each member can have different permissions based on their role.',
+        'This page lists the members of your workspace, their role and their status. The first row is the account you are signed in as.',
       links: []
     },
     {
-      title: 'Roles and Permissions',
+      title: 'Roles',
       description:
-        'Configure default roles and permissions in the Clerk Dashboard under Organizations settings. Roles define what actions team members can perform within the workspace. Common roles include admin, member, and custom roles you define.',
-      links: [
-        {
-          title: 'Clerk Organizations Documentation',
-          url: 'https://clerk.com/docs/organizations/overview'
-        }
-      ]
-    },
-    {
-      title: 'Security Settings',
-      description:
-        "Manage security settings for your workspace, including authentication requirements, session management, and access controls. These settings help protect your organization's data and resources.",
+        'Admins can manage the catalogue, users and billing. Members can use the workspace but cannot change who else has access. The role comes from the API session, not from the browser.',
       links: []
     },
     {
-      title: 'Organization Settings',
+      title: 'Inviting Members',
       description:
-        'Configure general organization settings such as name, logo, and other workspace preferences. These settings apply to the entire workspace and affect all team members.',
+        'The Invite member action is available to admins only. The API validates the invite and records who sent it.',
       links: []
     },
     {
-      title: 'Navigation RBAC System',
+      title: 'Navigation Visibility',
       description:
-        'The application includes a fully client-side navigation filtering system using the `useNav` hook. It supports `requireOrg`, `permission`, and `role` checks for instant access control. Navigation items are configured in `src/config/nav-config.ts` with `access` properties.',
-      links: []
-    }
-  ]
-};
-
-export const billingInfoContent: InfobarContent = {
-  title: 'Billing & Plans',
-  sections: [
-    {
-      title: 'Overview',
-      description:
-        "The Billing page allows you to manage your organization's subscription and usage limits. Plans and subscriptions are managed through Clerk Billing for B2B, which provides organization-level subscription management with integrated Stripe payment processing.",
-      links: [
-        {
-          title: 'Clerk Billing Documentation',
-          url: 'https://clerk.com/docs/billing/overview'
-        }
-      ]
-    },
-    {
-      title: 'Available Plans',
-      description:
-        'View and subscribe to available plans through the pricing table. Plans are created and managed in the Clerk Dashboard. Toggle "Publicly available" on plans to show them in the pricing table. Common plans include free, pro, and team tiers.',
-      links: [
-        {
-          title: 'Clerk Dashboard - Plans',
-          url: 'https://dashboard.clerk.com/~/billing/plans'
-        }
-      ]
-    },
-    {
-      title: 'Plan Features',
-      description:
-        'Each plan can include specific features that unlock functionality in the application. Features are added to plans in the Clerk Dashboard and can be checked in code using the `has()` function with `feature` checks.',
-      links: []
-    },
-    {
-      title: 'Access Control',
-      description:
-        'Plans and features are used for access control throughout the application. Server-side checks use the `has()` function to verify plan or feature access. Client-side protection uses the `<Show>` component to conditionally render content based on subscription status.',
-      links: []
-    },
-    {
-      title: 'Billing Cost Structure',
-      description:
-        "Clerk Billing costs 0.7% per transaction, plus transaction fees paid directly to Stripe. Clerk Billing is not the same as Stripe Billing - plans and pricing are managed through the Clerk Dashboard and won't sync with existing Stripe products. Clerk uses Stripe only for payment processing.",
-      links: []
-    },
-    {
-      title: 'Setup Requirements',
-      description:
-        "To enable billing, navigate to Billing Settings in the Clerk Dashboard and enable billing for your application. Choose between Clerk's development gateway (for testing) or your own Stripe account (for production). Note: A Stripe account created for development cannot be used for production.",
-      links: [
-        {
-          title: 'Billing Settings',
-          url: 'https://dashboard.clerk.com/~/billing/settings'
-        }
-      ]
-    },
-    {
-      title: 'Beta Status',
-      description:
-        'Billing is currently in Beta and its APIs are experimental and may undergo breaking changes. To mitigate potential disruptions, we recommend pinning your SDK and `clerk-js` package versions.',
+        'The sidebar reads the same session snapshot through the `useNav` hook: items can require an admin role, a permission, or a paid plan. Navigation items are configured in `src/config/nav-config.ts`.',
       links: []
     }
   ]

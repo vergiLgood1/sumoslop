@@ -20,7 +20,7 @@ browser with money, no secrets in the bundle.
 | ---- | ----- |
 | Backend P0 (auth, wallet, top-ups, catalogue, admin, webhook) | Done, tested |
 | OpenAPI contract | Done — [`api/openapi.yaml`](api/openapi.yaml) |
-| Frontend port | In progress |
+| Frontend port | Done — [`docs/reference-inventory.md`](docs/reference-inventory.md) records what was ported, adapted or dropped |
 
 ## Stack
 

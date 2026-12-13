@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/components/themes/theme-provider';
 
 import { Icons } from '@/components/icons';
 import { useThemeConfig } from '@/components/themes/active-theme';
@@ -25,7 +25,7 @@ const MODES = [
   { value: 'system', label: 'Sistem', icon: Icons.laptop }
 ] as const;
 
-// next-themes only knows the mode in the browser; render no selection on the server.
+// The mode is only known in the browser; render no selection until mounted.
 const subscribeNoop = () => () => {};
 function useMounted() {
   return useSyncExternalStore(
@@ -76,7 +76,9 @@ export function AppearanceForm() {
         <FieldLegend variant='label'>Mode</FieldLegend>
         <RadioGroup
           value={mounted ? (theme ?? 'system') : ''}
-          onValueChange={(value) => setTheme(String(value))}
+          onValueChange={(value) => {
+            if (value === 'light' || value === 'dark' || value === 'system') setTheme(value);
+          }}
           className='grid-cols-3'
         >
           {MODES.map(({ value, label, icon: Icon }) => (

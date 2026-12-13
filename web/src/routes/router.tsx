@@ -1,3 +1,4 @@
+import { Suspense, lazy, type ComponentType } from 'react';
 import {
   Navigate,
   createBrowserRouter,
@@ -8,46 +9,33 @@ import {
 import type { AuthContextValue } from '@/features/auth/context';
 
 import { DashboardLayout } from './dashboard-layout';
-import {
-  AiChatPage,
-  BillingPage,
-  ChatPage,
-  ElementsIconsPage,
-  ElementsStatesPage,
-  ErrorPage,
-  ExclusivePage,
-  FormsAdvancedPage,
-  FormsBasicPage,
-  FormsMultiStepPage,
-  FormsPage,
-  FormsSheetPage,
-  KanbanPage,
-  MaintenancePage,
-  NotFoundPage,
-  NotificationsPage,
-  OverviewPage,
-  ProductDetailPage,
-  ProductNewPage,
-  ProductPage,
-  ProfilePage,
-  ReactQueryPage,
-  SettingsAccountPage,
-  SettingsAppearancePage,
-  SettingsIndexPage,
-  SettingsLayout,
-  SettingsNotificationsPage,
-  SettingsProfilePage,
-  SignInPage,
-  SignUpPage,
-  UsersPage,
-  WorkspacesPage,
-  WorkspacesTeamPage
-} from './pages';
+import { ErrorPage } from './pages/error';
+import { MaintenancePage } from './pages/maintenance';
+import { NotFoundPage } from './pages/not-found';
+import { SignInPage } from './pages/auth/sign-in';
+import { SignUpPage } from './pages/auth/sign-up';
+import { PageFallback } from './page-fallback';
 import { RootLayout } from './root-layout';
 
+type PageModule = Record<string, ComponentType>;
+
 /**
- * The whole app in one table. Every page is a named component under ./pages, so a route
- * is never an inline arrow and the smoke test can walk the table.
+ * Routes load their page on navigation, so the shell (and the chart, table, board and
+ * form libraries each page pulls in) never lands in the initial bundle.
+ */
+function lazyPage(loader: () => Promise<PageModule>, name: string) {
+  const Page = lazy(() => loader().then((module) => ({ default: module[name] })));
+
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <Page />
+    </Suspense>
+  );
+}
+
+/**
+ * The whole app in one table. Pages are lazy modules under ./pages, so a route is never
+ * an inline arrow and the smoke test can walk the table.
  *
  * `authValue` is the test seam: production passes nothing and the provider fetches the
  * session; tests pass a fixed session so guarded routes render without a network.
@@ -67,39 +55,105 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
           element: <DashboardLayout />,
           children: [
             { index: true, element: <Navigate to='/dashboard/overview' replace /> },
-            { path: 'overview', element: <OverviewPage /> },
-            { path: 'product', element: <ProductPage /> },
-            { path: 'product/new', element: <ProductNewPage /> },
-            { path: 'product/:productId', element: <ProductDetailPage /> },
-            { path: 'users', element: <UsersPage /> },
-            { path: 'react-query', element: <ReactQueryPage /> },
-            { path: 'kanban', element: <KanbanPage /> },
-            { path: 'chat', element: <ChatPage /> },
-            { path: 'ai-chat', element: <AiChatPage /> },
-            { path: 'notifications', element: <NotificationsPage /> },
-            { path: 'profile', element: <ProfilePage /> },
-            { path: 'billing', element: <BillingPage /> },
-            { path: 'exclusive', element: <ExclusivePage /> },
+            { path: 'overview', element: lazyPage(() => import('./pages/overview'), 'OverviewPage') },
+            { path: 'product', element: lazyPage(() => import('./pages/product/list'), 'ProductPage') },
+            {
+              path: 'product/new',
+              element: lazyPage(() => import('./pages/product/new'), 'ProductNewPage')
+            },
+            {
+              path: 'product/:productId',
+              element: lazyPage(() => import('./pages/product/edit'), 'ProductDetailPage')
+            },
+            { path: 'users', element: lazyPage(() => import('./pages/users'), 'UsersPage') },
+            {
+              path: 'react-query',
+              element: lazyPage(() => import('./pages/react-query'), 'ReactQueryPage')
+            },
+            { path: 'kanban', element: lazyPage(() => import('./pages/kanban'), 'KanbanPage') },
+            { path: 'chat', element: lazyPage(() => import('./pages/chat'), 'ChatPage') },
+            { path: 'ai-chat', element: lazyPage(() => import('./pages/ai-chat'), 'AiChatPage') },
+            {
+              path: 'notifications',
+              element: lazyPage(() => import('./pages/notifications'), 'NotificationsPage')
+            },
+            { path: 'profile', element: lazyPage(() => import('./pages/profile'), 'ProfilePage') },
+            { path: 'billing', element: lazyPage(() => import('./pages/billing'), 'BillingPage') },
+            {
+              path: 'exclusive',
+              element: lazyPage(() => import('./pages/exclusive'), 'ExclusivePage')
+            },
             {
               path: 'settings',
-              element: <SettingsLayout />,
+              element: lazyPage(() => import('./pages/settings/layout'), 'SettingsLayout'),
               children: [
-                { index: true, element: <SettingsIndexPage /> },
-                { path: 'profile', element: <SettingsProfilePage /> },
-                { path: 'account', element: <SettingsAccountPage /> },
-                { path: 'appearance', element: <SettingsAppearancePage /> },
-                { path: 'notifications', element: <SettingsNotificationsPage /> }
+                {
+                  index: true,
+                  element: lazyPage(() => import('./pages/settings/index'), 'SettingsIndexPage')
+                },
+                {
+                  path: 'profile',
+                  element: lazyPage(
+                    () => import('./pages/settings/profile'),
+                    'SettingsProfilePage'
+                  )
+                },
+                {
+                  path: 'account',
+                  element: lazyPage(
+                    () => import('./pages/settings/account'),
+                    'SettingsAccountPage'
+                  )
+                },
+                {
+                  path: 'appearance',
+                  element: lazyPage(
+                    () => import('./pages/settings/appearance'),
+                    'SettingsAppearancePage'
+                  )
+                },
+                {
+                  path: 'notifications',
+                  element: lazyPage(
+                    () => import('./pages/settings/notifications'),
+                    'SettingsNotificationsPage'
+                  )
+                }
               ]
             },
-            { path: 'workspaces', element: <WorkspacesPage /> },
-            { path: 'workspaces/team', element: <WorkspacesTeamPage /> },
-            { path: 'elements/states', element: <ElementsStatesPage /> },
-            { path: 'elements/icons', element: <ElementsIconsPage /> },
-            { path: 'forms', element: <FormsPage /> },
-            { path: 'forms/basic', element: <FormsBasicPage /> },
-            { path: 'forms/advanced', element: <FormsAdvancedPage /> },
-            { path: 'forms/multi-step', element: <FormsMultiStepPage /> },
-            { path: 'forms/sheet-form', element: <FormsSheetPage /> },
+            {
+              path: 'workspaces',
+              element: lazyPage(() => import('./pages/workspaces/index'), 'WorkspacesPage')
+            },
+            {
+              path: 'workspaces/team',
+              element: lazyPage(() => import('./pages/workspaces/team'), 'WorkspacesTeamPage')
+            },
+            {
+              path: 'elements/states',
+              element: lazyPage(() => import('./pages/elements/states'), 'ElementsStatesPage')
+            },
+            {
+              path: 'elements/icons',
+              element: lazyPage(() => import('./pages/elements/icons'), 'ElementsIconsPage')
+            },
+            { path: 'forms', element: lazyPage(() => import('./pages/forms/index'), 'FormsPage') },
+            {
+              path: 'forms/basic',
+              element: lazyPage(() => import('./pages/forms/basic'), 'FormsBasicPage')
+            },
+            {
+              path: 'forms/advanced',
+              element: lazyPage(() => import('./pages/forms/advanced'), 'FormsAdvancedPage')
+            },
+            {
+              path: 'forms/multi-step',
+              element: lazyPage(() => import('./pages/forms/multi-step'), 'FormsMultiStepPage')
+            },
+            {
+              path: 'forms/sheet-form',
+              element: lazyPage(() => import('./pages/forms/sheet-form'), 'FormsSheetPage')
+            },
             { path: '*', element: <NotFoundPage /> }
           ]
         },

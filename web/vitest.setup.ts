@@ -1,5 +1,10 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { vi } from 'vitest';
+
+// Routes are lazy chunks; under a full parallel run a chunk can take over the default
+// 1s before it renders.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom ships no matchMedia; several UI primitives read it on mount.
 if (!window.matchMedia) {
@@ -13,6 +18,23 @@ if (!window.matchMedia) {
     removeListener: vi.fn(),
     dispatchEvent: vi.fn()
   }));
+}
+
+// Node >= 24 defines a global localStorage that stays undefined without
+// --localstorage-file, shadowing jsdom's. UI code that remembers preferences needs one.
+if (!globalThis.localStorage) {
+  const store = new Map<string, string>();
+  const shim: Storage = {
+    get length() {
+      return store.size;
+    },
+    key: (index) => [...store.keys()][index] ?? null,
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => void store.set(key, String(value)),
+    removeItem: (key) => void store.delete(key),
+    clear: () => store.clear()
+  };
+  Object.defineProperty(globalThis, 'localStorage', { value: shim, configurable: true });
 }
 
 // Base UI measures anchors and popups on open.

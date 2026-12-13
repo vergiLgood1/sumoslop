@@ -70,55 +70,56 @@ describe('route table', () => {
     }
   });
 
-  const PORTED_CONTENT: Array<{ path: string; find: () => HTMLElement }> = [
-    { path: '/dashboard/kanban', find: () => screen.getByRole('heading', { name: 'Kanban' }) },
-    { path: '/dashboard/chat', find: () => screen.getByPlaceholderText('Search conversations') },
-    { path: '/dashboard/ai-chat', find: () => screen.getByRole('button', { name: /restart/i }) },
+  const PORTED_CONTENT: Array<{ path: string; find: () => Promise<HTMLElement> }> = [
+    { path: '/dashboard/kanban', find: () => screen.findByRole('heading', { name: 'Kanban' }) },
+    { path: '/dashboard/chat', find: () => screen.findByPlaceholderText('Search conversations') },
+    { path: '/dashboard/ai-chat', find: () => screen.findByRole('button', { name: /restart/i }) },
     {
       path: '/dashboard/notifications',
-      find: () => screen.getByRole('heading', { name: 'Notifications' })
+      find: () => screen.findByRole('heading', { name: 'Notifications' })
     },
     {
       path: '/dashboard/workspaces',
-      find: () => screen.getByRole('heading', { name: 'Workspaces' })
+      find: () => screen.findByRole('heading', { name: 'Workspaces' })
     },
     {
       path: '/dashboard/workspaces/team',
-      find: () => screen.getByRole('heading', { level: 1, name: 'Team Management' })
+      find: () => screen.findByRole('heading', { level: 1, name: 'Team Management' })
     },
     {
       path: '/dashboard/exclusive',
-      find: () => screen.getByRole('heading', { name: 'Exclusive Area' })
+      find: () => screen.findByRole('heading', { name: 'Exclusive Area' })
     },
-    { path: '/dashboard/forms', find: () => screen.getByRole('heading', { name: 'Basic Form' }) },
-    { path: '/dashboard/forms/basic', find: () => screen.getByRole('heading', { name: 'Basic Form' }) },
+    { path: '/dashboard/forms', find: () => screen.findByRole('heading', { name: 'Basic Form' }) },
+    { path: '/dashboard/forms/basic', find: () => screen.findByRole('heading', { name: 'Basic Form' }) },
     {
       path: '/dashboard/forms/advanced',
-      find: () => screen.getByRole('heading', { name: 'Advanced Forms' })
+      find: () => screen.findByRole('heading', { name: 'Advanced Forms' })
     },
     {
       path: '/dashboard/forms/multi-step',
-      find: () => screen.getByRole('heading', { name: 'Multi-Step Form' })
+      find: () => screen.findByRole('heading', { name: 'Multi-Step Form' })
     },
     {
       path: '/dashboard/forms/sheet-form',
-      find: () => screen.getByRole('heading', { name: 'Sheet & Dialog Forms' })
+      find: () => screen.findByRole('heading', { name: 'Sheet & Dialog Forms' })
     },
-    { path: '/dashboard/elements/icons', find: () => screen.getByRole('heading', { name: 'Icons' }) },
+    { path: '/dashboard/elements/icons', find: () => screen.findByRole('heading', { name: 'Icons' }) },
     {
       path: '/dashboard/elements/states',
-      find: () => screen.getByRole('heading', { name: 'Error & Empty States' })
+      find: () => screen.findByRole('heading', { name: 'Error & Empty States' })
     },
     {
       path: '/dashboard/react-query',
-      find: () => screen.getByRole('heading', { name: 'React Query' })
+      find: () => screen.findByRole('heading', { name: 'React Query' })
     }
   ];
 
-  it.each(PORTED_CONTENT)('renders the ported content of $path', ({ path, find }) => {
+  it.each(PORTED_CONTENT)('renders the ported content of $path', async ({ path, find }) => {
     render(<RouterProvider router={makeMemoryRouter(path, signedIn)} />);
 
-    expect(find()).toBeInTheDocument();
+    // Pages are lazy chunks, so their content lands a tick after the shell.
+    expect(await find()).toBeInTheDocument();
   });
 
   it('redirects the root to the overview', () => {

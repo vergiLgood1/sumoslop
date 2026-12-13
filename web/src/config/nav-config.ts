@@ -206,12 +206,6 @@ export const navGroups: NavGroup[] = [
             icon: 'billing',
             shortcut: ['b', 'b'],
             access: { requireOrg: true }
-          },
-          {
-            title: 'Login',
-            shortcut: ['l', 'l'],
-            url: '/',
-            icon: 'login'
           }
         ]
       }
