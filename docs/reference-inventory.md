@@ -5,7 +5,8 @@ from). Every row states what happened to that surface in `web/`, so a later clea
 can delete the reference tree without re-reading it.
 
 Status legend: **ported** = same behaviour on this app's own API/auth; **adapted** = kept
-the UI but changed the data source or gate; **unused** = deliberately not carried over.
+the UI but changed the data source or gate; **unused** = deliberately not carried over;
+**removed** = carried over during the port and deleted afterwards.
 
 ## Pages and routes
 
@@ -55,7 +56,7 @@ the UI but changed the data source or gate; **unused** = deliberately not carrie
 
 | Item | Source path | Status | Notes |
 |---|---|---|---|
-| Data-table hook cluster | `hooks/use-data-table.ts`, `lib/data-table-{features,filters,parsers,types,utils}.ts`, `lib/searchparams.ts` | unused | Depends on nuqs, which the react-router adapter cannot run under Vitest; tables are hand-rolled per feature |
+| Data-table hook cluster | `hooks/use-data-table.ts`, `lib/data-table-{features,filters,parsers,types,utils}.ts` | removed | Depended on nuqs, which the react-router adapter cannot run under Vitest; tables are hand-rolled per feature, so the cluster and the dependency were deleted |
 | File uploader | `components/file-uploader.tsx` | unused | The ported field carries a minimal inline uploader |
 | `next-themes` | dependency | unused | Replaced by `components/themes/theme-provider.tsx` + an inline `index.html` script, so no `<script>` is rendered by React |
 | Form field scaffolding | `components/forms/**`, `lib/form.ts`, `lib/form-context.ts` | ported | Copied as-is |
@@ -64,12 +65,10 @@ the UI but changed the data source or gate; **unused** = deliberately not carrie
 
 ## Dependencies removed during the port
 
-`next`, `next-themes`, `@clerk/*`, `@sentry/nextjs`, `nuqs` (kept installed for the dead
-data-table cluster; remove together with it), `server-only`, `react-responsive`,
-`match-sorter`, `react-dropzone`, `vaul`, `lucide-react`.
+`next`, `next-themes`, `@clerk/*`, `@sentry/nextjs`, `nuqs`, `server-only`,
+`react-responsive`, `match-sorter`, `react-dropzone`, `vaul`, `lucide-react`.
 
 ## Known follow-ups
 
-- Delete the dead data-table cluster above together with the `nuqs` dependency.
-- `billingInfoContent` was dropped with the Clerk copy; restore a wallet-oriented
-  infobar if the billing page ever wants one.
+- None blocking. `billingInfoContent` was dropped with the Clerk copy; restore a
+  wallet-oriented infobar if the billing page ever wants one.
