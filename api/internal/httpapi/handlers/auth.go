@@ -145,7 +145,7 @@ func (h *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   h.cfg.AppEnv == "production",
-		SameSite: http.SameSiteLaxMode,
+		SameSite: h.cfg.SameSite(),
 	})
 	httpx.OK(w, map[string]bool{"signed_out": true})
 }
@@ -173,7 +173,7 @@ func (h *Auth) setCookie(w http.ResponseWriter, s *auth.Session) {
 		Expires:  s.ExpiresAt,
 		HttpOnly: true,
 		Secure:   h.cfg.AppEnv == "production",
-		SameSite: http.SameSiteLaxMode,
+		SameSite: h.cfg.SameSite(),
 	})
 }
 

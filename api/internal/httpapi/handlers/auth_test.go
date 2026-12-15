@@ -48,8 +48,13 @@ func (m *memCounter) Incr(ctx context.Context, key string, ttl time.Duration) (i
 
 func newAuthServer(t *testing.T) (*memCounter, http.Handler) {
 	t.Helper()
+	return newAuthServerWithConfig(t, config.Config{SessionCookie: "sumoslop_session"})
+}
+
+func newAuthServerWithConfig(t *testing.T, cfg config.Config) (*memCounter, http.Handler) {
+	t.Helper()
 	counter := &memCounter{}
-	h := handlers.NewAuth(fakeAuth{}, config.Config{SessionCookie: "sumoslop_session"}, middleware.NewLimiter(counter))
+	h := handlers.NewAuth(fakeAuth{}, cfg, middleware.NewLimiter(counter))
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/auth/login", h.Login)
 	mux.HandleFunc("POST /api/v1/auth/register", h.Register)
@@ -77,6 +82,25 @@ func TestLoginSetsHttpOnlyCookie(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"plan":"free"`) {
 		t.Fatalf("body=%s", rec.Body)
+	}
+}
+
+func TestLoginCookieNoneWhenConfigured(t *testing.T) {
+	_, srv := newAuthServerWithConfig(t, config.Config{
+		SessionCookie:   "sumoslop_session",
+		AppEnv:          "production",
+		SessionSameSite: "none",
+	})
+	body := `{"email":"a@b.c","password":"password123"}`
+	req := httptest.NewRequest("POST", "/api/v1/auth/login", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+	c := rec.Result().Cookies()[0]
+	if c.SameSite != http.SameSiteNoneMode || !c.Secure || !c.HttpOnly {
+		t.Fatalf("cookie=%+v", c)
 	}
 }
 

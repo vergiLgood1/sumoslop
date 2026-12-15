@@ -1,0 +1,92 @@
+# Render Blueprint for Sumoslop.
+#
+# Import it from the Render Dashboard: New > Blueprint, then pick this repository.
+# Deploy notes, free tier caveats and verification steps live in docs/deploy.md.
+#
+# Service names decide the public hostnames, so the cross-origin settings below assume
+# https://sumoslop-api.onrender.com and https://sumoslop-web.onrender.com. If Render
+# assigns a suffix because a name is taken, update ALLOWED_ORIGINS and VITE_API_URL.
+services:
+  - type: web
+    name: sumoslop-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      # Bind explicitly so the port does not depend on platform defaults.
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sumoslop-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: sumoslop-cache
+          property: connectionString
+      # The console runs on a different host, so it needs an explicit CORS allowlist.
+      - key: ALLOWED_ORIGINS
+        value: https://sumoslop-web.onrender.com
+      # Cross-site cookies need SameSite=None. Use a shared custom domain to relax this.
+      - key: SESSION_SAMESITE
+        value: none
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      # Optional admin bootstrap. Render prompts for both values on first sync.
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+
+  - type: keyvalue
+    name: sumoslop-cache
+    plan: free
+    region: singapore
+    ipAllowList: [] # Internal traffic only, which the API reaches over the private network.
+
+  - type: web
+    name: sumoslop-web
+    runtime: static
+    rootDir: web
+    buildCommand: bun install --frozen-lockfile && bun run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      # Baked into the bundle at build time.
+      - key: VITE_API_URL
+        value: https://sumoslop-api.onrender.com/api/v1
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+
+databases:
+  - name: sumoslop-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "18"
+    databaseName: sumoslop

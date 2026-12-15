@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"sumoslop/api/internal/httpx"
@@ -47,11 +48,40 @@ func RateLimit(l *Limiter, keyFn func(*http.Request) string, limit int, window t
 	}
 }
 
-// ClientIP extracts the caller address without trusting forwarded headers blindly.
+// ClientIP extracts the caller address. Forwarded headers are only honoured when the
+// TCP peer is a loopback or private address, which is the case for a local reverse
+// proxy and for a managed platform edge. A direct public client cannot spoof its way
+// out of a rate limit by sending X-Forwarded-For.
 func ClientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		peer = host
 	}
-	return host
+	ip := net.ParseIP(peer)
+	if ip == nil || (!ip.IsLoopback() && !ip.IsPrivate()) {
+		return peer
+	}
+	if forwarded := lastForwardedIP(r.Header.Values("X-Forwarded-For")); forwarded != "" {
+		return forwarded
+	}
+	return peer
+}
+
+// lastForwardedIP reads the rightmost entry, because each proxy appends the address it
+// observed. Earlier entries can be client supplied.
+func lastForwardedIP(values []string) string {
+	last := ""
+	for _, value := range values {
+		for _, part := range strings.Split(value, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			last = part
+		}
+	}
+	if net.ParseIP(last) == nil {
+		return ""
+	}
+	return last
 }

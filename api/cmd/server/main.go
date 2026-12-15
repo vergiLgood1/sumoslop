@@ -9,6 +9,7 @@ import (
 	"sumoslop/api/internal/audit"
 	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
+	"sumoslop/api/internal/createadmin"
 	"sumoslop/api/internal/dashboard"
 	"sumoslop/api/internal/httpapi"
 	"sumoslop/api/internal/httpapi/handlers"
@@ -40,6 +41,16 @@ func main() {
 	if err != nil {
 		slog.Error("redis", "err", err)
 		os.Exit(1)
+	}
+
+	if cfg.BootstrapAdminEmail != "" {
+		created, err := createadmin.Run(ctx, createadmin.Deps{Pool: pool},
+			cfg.BootstrapAdminEmail, cfg.BootstrapAdminPassword, cfg.BootstrapAdminName)
+		if err != nil {
+			slog.Error("bootstrap admin", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("bootstrap admin", "email", cfg.BootstrapAdminEmail, "created", created)
 	}
 
 	auditSvc := audit.NewService(pool)

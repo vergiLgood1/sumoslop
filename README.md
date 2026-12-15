@@ -9,6 +9,7 @@ A fullstack recreation of the Sumopod cloud console, built as an internship tech
 - [Architecture](#architecture)
 - [Repository layout](#repository-layout)
 - [Getting started](#getting-started)
+- [Deployment](#deployment)
 - [API contract](#api-contract)
 - [Verification](#verification)
 - [Security design](#security-design)
@@ -25,14 +26,14 @@ A fullstack recreation of the Sumopod cloud console, built as an internship tech
 | Database | PostgreSQL 18 | Money constraints, row locks and idempotency keys |
 | Cache / rate limits | Valkey 9 (Redis protocol) | One small datastore for login and registration limits |
 | Contract | OpenAPI 3.1 in `api/openapi.yaml` | Single source of truth for handlers and frontend types |
-| Packaging | Docker Compose, multi-stage `web/Dockerfile` | One command to run the stack |
-| Deployment target | Cloudflare Pages for the console, container host for the API | Per the project brief; no deploy pipeline is wired yet |
+| Packaging | Docker Compose, multi-stage `api/Dockerfile` and `web/Dockerfile` | One command to run the stack |
+| Deployment | `render.yaml` Blueprint, static console on Render or Cloudflare Pages | Console and API deploy from the same repository; see [`docs/deploy.md`](docs/deploy.md) |
 
 Request path for a browser mutation:
 
 ```text
 React console (HttpOnly cookie)
-  -> POST /api/v1/...  (Origin allowlist, SameSite=Lax)
+  -> POST /api/v1/...  (Origin and CORS allowlist, SameSite cookie)
   -> chi middleware    (session lookup, role check)
   -> service           (validation, transaction)
   -> PostgreSQL / Valkey
@@ -66,8 +67,10 @@ web/
   Dockerfile          static build served by nginx, with an /api proxy
 docs/
   api.md              API guide, curl flow, webhook contract
+  deploy.md           Render Blueprint runbook and Cloudflare Pages variant
   reference-inventory.md
   superpowers/        design specs and implementation plans
+render.yaml           Render Blueprint: API, database, cache, static console
 PROJECT_BRIEF.md      original assessment brief
 ```
 
@@ -121,7 +124,18 @@ Open `http://localhost:5173`. Vite proxies `/api` and `/sandbox` to `DEV_PROXY_T
 cd api && docker compose up -d --build
 ```
 
-This runs migrations and starts PostgreSQL, Valkey and the API. The console has a separate image in `web/Dockerfile`: nginx serves the built bundle and proxies `/api` and `/sandbox` to an `api:8080` upstream, so it expects to run on the same Docker network as the API.
+This runs migrations and starts PostgreSQL, Valkey and the API. The API image also runs `migrate up` on start, so a plain `docker run` against a fresh database works without the Compose migrate service. The console has a separate image in `web/Dockerfile`: nginx serves the built bundle and proxies `/api` and `/sandbox` to an `api:8080` upstream, so it expects to run on the same Docker network as the API.
+
+## Deployment
+
+The repository ships a Render Blueprint at [`render.yaml`](render.yaml). It provisions the API container, PostgreSQL 18, Key Value and the static console, and runs migrations from the container entrypoint because Render's pre-deploy command is a paid feature.
+
+The full runbook, including environment variables, smoke tests, free tier caveats and a Cloudflare Pages variant for the console, is in [`docs/deploy.md`](docs/deploy.md). Two settings are easy to get wrong:
+
+- `ALLOWED_ORIGINS` must list the exact console origin, with scheme and no trailing slash.
+- When the console and API are on different hosts, `SESSION_SAMESITE=none` is required, because the browser otherwise drops the session cookie on cross-site calls.
+
+The first admin is created by `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` on startup, or locally by `cmd/createadmin`. On Render this avoids shell access entirely.
 
 ## API contract
 
@@ -147,6 +161,7 @@ cd api
 make lint                                   # go vet ./...
 make test                                   # unit tests
 docker compose up -d postgres valkey
+make migrate-up                             # integration tests need the schema
 make test-integration                       # integration tests with -race
 
 cd ../web
@@ -171,12 +186,12 @@ The console suite covers auth boot and 401 handling, route rendering, API mappin
 ## Security design
 
 - Passwords use argon2id with OWASP baseline parameters and are never logged.
-- Sessions are 32 random bytes stored as a SHA-256 hash in PostgreSQL. The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Password change revokes other sessions; suspension revokes all.
-- CSRF relies on an `Origin` allowlist plus `SameSite=Lax`. A missing `Origin` means a non-browser client and is allowed; a present unknown origin gets `403`.
+- Sessions are 32 random bytes stored as a SHA-256 hash in PostgreSQL. The cookie is `HttpOnly` and `Secure` in production; `SameSite` defaults to `Lax` and is set to `None` only when the console runs on another host. Password change revokes other sessions; suspension revokes all.
+- CSRF relies on an `Origin` allowlist plus the cookie's `SameSite` policy. A missing `Origin` means a non-browser client and is allowed; a present unknown origin gets `403`. Listed origins receive CORS headers on reads and an explicit answer to preflights, so a console on another host can call the API without weakening the mutation check.
 - Another user's resource returns `404`, never `403`, so existence cannot be probed.
 - Only a signed webhook credits a balance. Processing is idempotent per event id and happens in one transaction with the ledger write.
 - The webhook signature is HMAC-SHA256 over `<timestamp>.<raw body>` with a five-minute window and constant-time comparison. The raw body is read before verification, so the verified bytes are the parsed bytes.
-- Registration is limited to 3 requests per minute per IP and login to 5 per minute per IP and email, via Valkey.
+- Registration is limited to 3 requests per minute per IP and login to 5 per minute per IP and email, via Valkey. When the TCP peer is a loopback or private address, the client IP is read from the last `X-Forwarded-For` entry, so a platform proxy does not collapse every caller into one bucket.
 - Audit entries cover login failures, password changes, role changes, suspensions, top-up payments and rejected webhooks.
 - Production startup fails fast if the default webhook secret is still configured.
 
@@ -187,7 +202,7 @@ The console suite covers auth boot and 401 handling, route rendering, API mappin
 | Authentication and sessions | Implemented | Register, login, logout, session boot, password change |
 | Dashboard overview | Implemented | Real aggregates from the summary and ledger endpoints |
 | Wallet and top-ups | Implemented | Balance, ledger, sandbox payment, signed webhook |
-| Catalogue | Implemented | Public list and filter; writes restricted to admins |
+| Catalogue | Implemented | Authenticated list and filter; writes restricted to admins |
 | Admin users | Implemented | Role and status changes with self and last-admin guards |
 | Settings and profile | Implemented | Profile and password forms backed by `/me` |
 | Kanban, chat, AI chat, forms, galleries | Demo only | Local state and scripted data, no backend lifecycle |
@@ -199,7 +214,8 @@ The console suite covers auth boot and 401 handling, route rendering, API mappin
 - No refunds, withdrawals or real subscription plans. `plan` is fixed to `free` and `organization` is a synthetic personal organization.
 - `adminUser.phone` is always empty; there is no phone column yet.
 - Single tenant: no organization membership, invitations or roles below `admin`.
-- Cloudflare Pages deployment is a target in the brief, not a configured pipeline in this repository.
+- Deployment is a Blueprint, not CI. There is no pipeline that runs the test suites before a deploy, and no automated smoke test after one. The manual checks are in [`docs/deploy.md`](docs/deploy.md).
+- The Blueprint targets Render's free tier. That tier sleeps on idle and its PostgreSQL expires after 30 days, which is fine for a review window and not for long-lived hosting.
 
 ## Reference material
 

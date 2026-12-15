@@ -53,8 +53,11 @@ Sessions are cookie-based. Login and register set an opaque token:
 Set-Cookie: sumoslop_session=<32 random bytes, hex>; Path=/; HttpOnly; SameSite=Lax
 ```
 
-`Secure` is added when `APP_ENV=production`. The database stores only a SHA-256
-hash of the token, so a database dump cannot be replayed as a session.
+`Secure` is added when `APP_ENV=production`. `SameSite` follows `SESSION_SAMESITE`,
+which defaults to `lax` and accepts `strict` or `none`. Use `none` when the console
+runs on a different host than the API, the deployment described in
+[`docs/deploy.md`](deploy.md). The database stores only a SHA-256 hash of the token,
+so a database dump cannot be replayed as a session.
 
 There is no bearer token and no token in the response body. A browser sends the
 cookie automatically; curl needs a cookie jar (`-c` to save, `-b` to send).
@@ -73,8 +76,12 @@ Mutating requests (`POST`, `PATCH`, `PUT`, `DELETE`) are checked against
 `ALLOWED_ORIGINS`. A request whose `Origin` header is present and not allowlisted
 gets `403`. A request with no `Origin` at all is allowed, because browsers always
 attach `Origin` to cross-origin mutating requests, so a missing header means a
-non-browser client. Combined with `SameSite=Lax` this blocks drive-by form posts
-without breaking CLI clients.
+non-browser client. Combined with the cookie's `SameSite` policy this blocks drive-by
+form posts without breaking CLI clients.
+
+Reads from a listed origin receive `Access-Control-Allow-Origin` and
+`Access-Control-Allow-Credentials`, and preflights are answered with `204` before the
+router runs, so a console on another host can use the API with a cookie session.
 
 The webhook and `/sandbox/*` paths are exempt: providers and the sandbox page call
 them server-to-server and authenticate by signature instead.
@@ -107,16 +114,20 @@ missing.
 | Variable                | Default                                          | Notes                                             |
 | ----------------------- | ------------------------------------------------ | ------------------------------------------------- |
 | `APP_ENV`               | `development`                                    | `production` turns on `Secure` cookies and demands a real webhook secret. |
-| `HTTP_ADDR`             | `:8080`                                          | Listen address.                                   |
+| `HTTP_ADDR`             | `:8080`, else `:$PORT`                            | Explicit listen address wins over the platform port. |
 | `DATABASE_URL`          | —                                                | **Required.** `postgres://user:pass@host:5432/db?sslmode=disable`. |
 | `REDIS_URL`             | `redis://localhost:6379/0`                       | Used by the rate limiter.                         |
 | `SESSION_COOKIE`        | `sumoslop_session`                               | Cookie name.                                      |
 | `SESSION_TTL`           | `168h`                                           | Any `time.ParseDuration` value.                   |
-| `ALLOWED_ORIGINS`       | `http://localhost:5173`                          | Comma-separated CSRF/CORS allowlist.              |
+| `SESSION_SAMESITE`      | `lax`                                            | `lax`, `strict` or `none`. `none` requires `APP_ENV=production`. |
+| `ALLOWED_ORIGINS`       | `http://localhost:5173`                          | Comma-separated CSRF/CORS allowlist. **Required** when `APP_ENV=production`. |
 | `PAYMENT_PROVIDER`      | `sandbox`                                        | `sandbox` or `sumopod`.                           |
 | `PAYMENT_WEBHOOK_SECRET`| `dev-secret-change-me`                           | HMAC secret. **Required** and non-default when `APP_ENV=production`. |
-| `SANDBOX_BASE_URL`      | `http://localhost:8080/sandbox`                  | Base for generated sandbox payment URLs.          |
-| `WEBHOOK_TARGET`        | `http://localhost:8080/api/v1/webhooks/payments` | Where the sandbox page posts its callback.        |
+| `PUBLIC_BASE_URL`       | `RENDER_EXTERNAL_URL` when present               | Public origin used to derive the two URLs below.   |
+| `SANDBOX_BASE_URL`      | `PUBLIC_BASE_URL` plus `/sandbox`                | Base for generated sandbox payment URLs.          |
+| `WEBHOOK_TARGET`        | `PUBLIC_BASE_URL` plus `/api/v1/webhooks/payments` | Where the sandbox page posts its callback.      |
+| `BOOTSTRAP_ADMIN_EMAIL` | —                                                | Optional startup admin. Requires the password below. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | —                                             | Minimum 12 characters. Set both or neither.       |
 
 ## Running locally
 
