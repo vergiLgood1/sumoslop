@@ -1,64 +1,87 @@
 # Sumoslop
 
-A working recreation of Sumopod — a cloud infrastructure console with an AI
-marketplace — built as an internship technical assessment.
+A fullstack recreation of the Sumopod cloud console, built as an internship technical assessment. The React console covers the template's product surface; the Go API implements the rules that matter: sessions, wallet, signed top-ups, catalogue, admin controls and audit logs. Auth and money never depend on browser state.
 
-Two halves:
+**Scope:** the P0 flows run end to end against PostgreSQL and Valkey. Kanban, chat, AI chat, forms and element galleries are carried over as local demos with no backend. The real Sumopod payment provider is unavailable, so its adapter is a documented stub and the sandbox exercises the same signed webhook path.
 
-- `api/` — Go service: sessions, wallet, top-ups, catalogue, admin, audit, signed
-  payment webhook. PostgreSQL + Redis.
-- `web/` — React + Vite console that consumes the API. Ported from the original
-  Next.js template and rewired to this backend.
+## Contents
 
-The point is not to copy the visuals. It is to ship the same product surface on a
-backend that actually enforces the rules: no client-side auth, no trusting the
-browser with money, no secrets in the bundle.
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [API contract](#api-contract)
+- [Verification](#verification)
+- [Security design](#security-design)
+- [Feature coverage](#feature-coverage)
+- [Known gaps](#known-gaps)
+- [Reference material](#reference-material)
 
-## Status
+## Architecture
 
-| Area | State |
-| ---- | ----- |
-| Backend P0 (auth, wallet, top-ups, catalogue, admin, webhook) | Done, tested |
-| OpenAPI contract | Done — [`api/openapi.yaml`](api/openapi.yaml) |
-| Frontend port | Done — [`docs/reference-inventory.md`](docs/reference-inventory.md) records what was ported, adapted or dropped |
+| Layer | Choice | Reason |
+| ----- | ------ | ------ |
+| Console | React 19, Vite 7, TypeScript, Tailwind 4 | Keeps the template's component patterns, drops Next.js and Clerk |
+| API | Go 1.27, chi, pgx | Small surface, explicit SQL, transactions without ORM surprises |
+| Database | PostgreSQL 18 | Money constraints, row locks and idempotency keys |
+| Cache / rate limits | Valkey 9 (Redis protocol) | One small datastore for login and registration limits |
+| Contract | OpenAPI 3.1 in `api/openapi.yaml` | Single source of truth for handlers and frontend types |
+| Packaging | Docker Compose, multi-stage `web/Dockerfile` | One command to run the stack |
+| Deployment target | Cloudflare Pages for the console, container host for the API | Per the project brief; no deploy pipeline is wired yet |
 
-## Stack
+Request path for a browser mutation:
 
-| Layer | Choice | Why |
-| ----- | ------ | --- |
-| API | Go 1.27, chi, pgx | Small surface, explicit SQL, no ORM surprises |
-| Database | PostgreSQL 18 | Money needs real constraints and transactions |
-| Cache / limiter | Valkey 9 (Redis protocol) | Rate limits without a second datastore |
-| Frontend | React + Vite + TypeScript + Tailwind | Matches the template, drops Next.js |
-| Packaging | Docker Compose, multi-stage Dockerfile | One command to run everything |
-| Deploy target | Cloudflare Pages (web), container host (api) | Per the brief |
-
-## Layout
-
+```text
+React console (HttpOnly cookie)
+  -> POST /api/v1/...  (Origin allowlist, SameSite=Lax)
+  -> chi middleware    (session lookup, role check)
+  -> service           (validation, transaction)
+  -> PostgreSQL / Valkey
+  -> { success, time, total?, data } envelope
 ```
+
+The console reads the session with `GET /api/v1/auth/session` on boot. Every request uses `credentials: 'include'`, and a single 401 response triggers one session refresh before redirecting to sign-in.
+
+## Repository layout
+
+```text
 api/
-  cmd/server/           HTTP server entrypoint
-  cmd/createadmin/      admin bootstrap CLI
-  internal/auth/        register, login, sessions, password hashing
-  internal/user/        accounts, profiles, admin mutations
-  internal/wallet/      balance and ledger
-  internal/payment/     top-ups, providers, webhook, sandbox page
-  internal/product/     catalogue CRUD and filtering
-  internal/dashboard/   overview aggregates
-  internal/audit/       audit log writer
-  internal/store/       pgx pool, SQL, transactions, test fixtures
-  internal/httpapi/     router, handlers, middleware
-  internal/httpx/       envelope, error kinds, pagination
-  migrations/           SQL migrations
-  openapi.yaml          full API contract
-web/                    React console (see web/README.md)
-docs/api.md             API guide with curl flow
-docs/superpowers/       design specs and implementation plans
+  cmd/server/         HTTP server entrypoint
+  cmd/createadmin/    admin bootstrap CLI
+  internal/auth/      registration, login, sessions, password hashing
+  internal/user/      profiles, admin mutations
+  internal/wallet/    balance and ledger
+  internal/payment/   top-ups, providers, webhook, sandbox page
+  internal/product/   catalogue CRUD, filtering, sorting
+  internal/dashboard/ overview aggregates
+  internal/audit/     audit log writer
+  internal/store/     pgx pool, SQL, transactions, test fixtures
+  internal/httpapi/   router, handlers, middleware
+  internal/httpx/     response envelope, error kinds, pagination
+  migrations/         SQL migrations
+  openapi.yaml        API contract
+web/
+  src/features/       API clients and feature UI
+  src/routes/         router, layouts, pages
+  src/components/     shared UI from the template
+  Dockerfile          static build served by nginx, with an /api proxy
+docs/
+  api.md              API guide, curl flow, webhook contract
+  reference-inventory.md
+  superpowers/        design specs and implementation plans
+PROJECT_BRIEF.md      original assessment brief
 ```
 
-## Quick start
+## Getting started
 
-Requirements: Go 1.27+, Docker, Node 20+ (for `web/`).
+### Requirements
+
+- Go 1.27.4 or newer
+- Docker with Compose
+- Bun 1.4 or newer for the console (`bun.lock` is the only lockfile)
+
+### Run locally
+
+Start the data services, migrate, then run the API:
 
 ```bash
 cd api
@@ -67,10 +90,10 @@ make migrate-up
 make run
 ```
 
-Verify:
+The API listens on `http://localhost:8080`. Check it with:
 
 ```bash
-curl -s localhost:8080/readyz
+curl -s localhost:8080/healthz
 ```
 
 Create the first admin:
@@ -78,81 +101,110 @@ Create the first admin:
 ```bash
 cd api
 DATABASE_URL='postgres://sumoslop:sumoslop@localhost:5432/sumoslop?sslmode=disable' \
-  go run ./cmd/createadmin -email boss@example.com -password 'minimal-12-karakter' -name Boss
+  go run ./cmd/createadmin \
+  -email boss@example.com -password 'minimal-12-karakter' -name Boss
 ```
 
-Then follow the curl flow in [`docs/api.md`](docs/api.md): register → top up →
-pay in the sandbox → webhook → balance.
-
-Frontend:
+In a second terminal, start the console:
 
 ```bash
 cd web
-npm install
-npm run dev     # expects the API on http://localhost:8080
+bun install
+bun run dev
 ```
 
-Whole stack in containers:
+Open `http://localhost:5173`. Vite proxies `/api` and `/sandbox` to `DEV_PROXY_TARGET`, which defaults to `http://localhost:8080`. See `web/.env.example` for the two supported variables.
+
+### Run the whole stack in containers
 
 ```bash
 cd api && docker compose up -d --build
 ```
 
-## Tests
+This runs migrations and starts PostgreSQL, Valkey and the API. The console has a separate image in `web/Dockerfile`: nginx serves the built bundle and proxies `/api` and `/sandbox` to an `api:8080` upstream, so it expects to run on the same Docker network as the API.
+
+## API contract
+
+Every `/api/v1` response uses the same outer shape:
+
+```json
+{
+  "success": true,
+  "time": "2026-12-15T08:00:00Z",
+  "total": 24,
+  "data": []
+}
+```
+
+`total` appears on list endpoints only. Errors use `success: false` with `message` and an optional field-level `errors` map. Money is an integer number of rupiah; timestamps are UTC RFC 3339. Field names on the wire are `snake_case`.
+
+The machine-readable contract is [`api/openapi.yaml`](api/openapi.yaml). The guided walkthrough, including registration, a sandbox payment, the signed webhook and the resulting balance, is in [`docs/api.md`](docs/api.md).
+
+## Verification
 
 ```bash
 cd api
-go vet ./...
-go test ./...                  # unit
-go test -tags integration ./... -race   # needs the database up
+make lint                                   # go vet ./...
+make test                                   # unit tests
+docker compose up -d postgres valkey
+make test-integration                       # integration tests with -race
+
+cd ../web
+bun run typecheck
+bun run test
+bun run build
 ```
 
-Integration tests share one Postgres. Each one takes an advisory lock and
-truncates the tables it owns, so packages can run in parallel without racing.
+The integration suite pins down behavior that a status-code check would miss:
 
-What the suite actually pins down, beyond "it returns 200":
-
-- webhook credits exactly once, including concurrent duplicate deliveries
+- a webhook credits the wallet exactly once, including concurrent duplicate deliveries
 - an amount mismatch fails the top-up and never credits
-- a suspended account's existing session stops working, and its session rows are
-  gone
+- suspension invalidates existing sessions and removes their rows
 - an admin cannot suspend themselves or demote the last admin
-- login is uniform for unknown email, wrong password, and suspended account
-- mutations from a foreign `Origin` are rejected
-- catalogue search, sort, filter, and paging behave, and product writes are admin
-  only
-- timestamps scan as UTC, so the JSON contract is host-independent
+- unknown email, wrong password and suspended account produce the same login response
+- a foreign `Origin` is rejected on mutations
+- catalogue search, sort, filter and paging behave, and writes are admin only
+- timestamps scan as UTC, so the contract does not depend on the host timezone
 
-## Security notes
+The console suite covers auth boot and 401 handling, route rendering, API mapping, and the main list and mutation flows.
 
-Decisions worth knowing about, all enforced server-side:
+## Security design
 
-- Passwords: argon2id, `m=19456, t=2, p=1` (OWASP baseline), never logged.
-- Sessions: 32 random bytes, stored as a SHA-256 hash, `HttpOnly`, `SameSite=Lax`,
-  `Secure` in production. Password change revokes other sessions; suspension
-  revokes all.
-- CSRF: `Origin` allowlist on mutations plus `SameSite=Lax`. A missing `Origin`
-  means a non-browser client and is allowed; a present unknown one is `403`.
-- Enumeration: login failures are identical across unknown email, wrong password,
-  and suspended account. Another user's resource is `404`, never `403`.
-- Money: the browser never sets the price of a credit. Only a signed webhook
-  changes a balance, idempotent per event id, in one transaction with the ledger
-  write.
-- Webhook: HMAC-SHA256 over `<timestamp>.<raw body>`, 5-minute window,
-  constant-time compare. The raw body is read before the signature check so the
-  bytes verified are the bytes parsed.
-- Rate limits: register 3/min per IP, login 5/min per IP+email, via Redis.
-- Audit log: login failures, password changes, role changes, suspensions, top-up
-  payments, rejected webhooks.
-- Boot fails fast if a production deploy still has the default webhook secret.
+- Passwords use argon2id with OWASP baseline parameters and are never logged.
+- Sessions are 32 random bytes stored as a SHA-256 hash in PostgreSQL. The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Password change revokes other sessions; suspension revokes all.
+- CSRF relies on an `Origin` allowlist plus `SameSite=Lax`. A missing `Origin` means a non-browser client and is allowed; a present unknown origin gets `403`.
+- Another user's resource returns `404`, never `403`, so existence cannot be probed.
+- Only a signed webhook credits a balance. Processing is idempotent per event id and happens in one transaction with the ledger write.
+- The webhook signature is HMAC-SHA256 over `<timestamp>.<raw body>` with a five-minute window and constant-time comparison. The raw body is read before verification, so the verified bytes are the parsed bytes.
+- Registration is limited to 3 requests per minute per IP and login to 5 per minute per IP and email, via Valkey.
+- Audit entries cover login failures, password changes, role changes, suspensions, top-up payments and rejected webhooks.
+- Production startup fails fast if the default webhook secret is still configured.
+
+## Feature coverage
+
+| Area | Status | Notes |
+| ---- | ------ | ----- |
+| Authentication and sessions | Implemented | Register, login, logout, session boot, password change |
+| Dashboard overview | Implemented | Real aggregates from the summary and ledger endpoints |
+| Wallet and top-ups | Implemented | Balance, ledger, sandbox payment, signed webhook |
+| Catalogue | Implemented | Public list and filter; writes restricted to admins |
+| Admin users | Implemented | Role and status changes with self and last-admin guards |
+| Settings and profile | Implemented | Profile and password forms backed by `/me` |
+| Kanban, chat, AI chat, forms, galleries | Demo only | Local state and scripted data, no backend lifecycle |
+| Container deployment and AI marketplace | Out of scope | Listed in the brief; no orchestration or model provider integration was built |
 
 ## Known gaps
 
-- The Sumopod payment adapter is a stub. The real provider API was unavailable, so
-  the interface is implemented and documented instead of guessed; the sandbox
-  provider exercises the exact same webhook path. See
-  [`docs/api.md`](docs/api.md#known-gaps).
-- No refunds, withdrawals, or real subscription plans yet. `plan` is fixed to
-  `free` and `organization` is a synthetic personal org.
+- The Sumopod payment adapter is a stub. The provider API was unavailable, so the interface is defined and documented rather than guessed. The sandbox provider runs through the same webhook path, including signature verification and replay handling. See [`docs/api.md#known-gaps`](docs/api.md#known-gaps).
+- No refunds, withdrawals or real subscription plans. `plan` is fixed to `free` and `organization` is a synthetic personal organization.
 - `adminUser.phone` is always empty; there is no phone column yet.
-- Single-tenant: no organization membership, invitations, or roles below `admin`.
+- Single tenant: no organization membership, invitations or roles below `admin`.
+- Cloudflare Pages deployment is a target in the brief, not a configured pipeline in this repository.
+
+## Reference material
+
+- [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md): original assessment brief and scope.
+- [`docs/reference-inventory.md`](docs/reference-inventory.md): what was ported, adapted or dropped from the template.
+- [`docs/api.md`](docs/api.md): envelope, auth flow, webhook contract and curl examples.
+- [`docs/superpowers/specs`](docs/superpowers/specs) and [`docs/superpowers/plans`](docs/superpowers/plans): design and implementation record.
+- [`web/README.md`](web/README.md): console scripts and local environment.
