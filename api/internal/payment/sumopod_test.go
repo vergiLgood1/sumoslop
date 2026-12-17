@@ -76,6 +76,45 @@ func TestSumopodCreateTopupSendsExpectedRequest(t *testing.T) {
 	}
 }
 
+func TestSumopodCreateTopupOmitsEmptyReturnURLs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"success_return_url", "cancel_return_url"} {
+			if _, ok := body[key]; ok {
+				t.Errorf("%s should be omitted", key)
+			}
+		}
+		_, _ = w.Write([]byte(`{"payment_link_url":"https://pay.example/x"}`))
+	}))
+	defer srv.Close()
+	p := payment.NewSumopod(payment.SumopodConfig{APIKey: "key", BaseURL: srv.URL})
+	if _, err := p.CreateTopup(context.Background(), payment.CreateTopupInput{
+		TopupID: uuid.New(), Amount: 50000, Currency: "IDR",
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSumopodCreateTopupRejectsUnsafePaymentLink(t *testing.T) {
+	for _, link := range []string{"javascript:alert(1)", "data:text/html,hi", "https://", "/relative"} {
+		t.Run(link, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]string{"payment_link_url": link})
+			}))
+			defer srv.Close()
+			p := payment.NewSumopod(payment.SumopodConfig{APIKey: "key", BaseURL: srv.URL})
+			if _, err := p.CreateTopup(context.Background(), payment.CreateTopupInput{
+				TopupID: uuid.New(), Amount: 50000, Currency: "IDR",
+			}); err == nil {
+				t.Fatalf("expected error for link %q", link)
+			}
+		})
+	}
+}
+
 func TestSumopodCreateTopupErrors(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -173,6 +212,97 @@ func TestSumopodVerifyWebhookToken(t *testing.T) {
 	req.Header.Del("X-Webhook-Token")
 	if err := p.VerifyWebhook(req, body); !errors.Is(err, payment.ErrBadSignature) {
 		t.Fatalf("missing token err = %v", err)
+	}
+}
+
+func TestSumopodVerifyWebhookAcceptsEitherCredential(t *testing.T) {
+	secret := "either-secret"
+	encoded := base64.StdEncoding.EncodeToString([]byte(secret))
+	p := payment.NewSumopod(payment.SumopodConfig{
+		WebhookSecret: "whsec_" + encoded,
+		WebhookToken:  "whtok_abc",
+	})
+	body := `{"order_id":"o1","amount":50000,"status":"completed"}`
+
+	tokenOnly := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	tokenOnly.Header.Set("X-Webhook-Token", "whtok_abc")
+	tokenOnly.Header.Set("svix-signature", "v1,bad")
+	if err := p.VerifyWebhook(tokenOnly, []byte(body)); err != nil {
+		t.Fatalf("valid token rejected when svix invalid: %v", err)
+	}
+
+	svixOnly := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	for k, v := range svixHeaders(secret, body, time.Now()) {
+		svixOnly.Header[k] = v
+	}
+	svixOnly.Header.Set("X-Webhook-Token", "whtok_wrong")
+	if err := p.VerifyWebhook(svixOnly, []byte(body)); err != nil {
+		t.Fatalf("valid svix rejected when token invalid: %v", err)
+	}
+
+	neither := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	neither.Header.Set("X-Webhook-Token", "whtok_wrong")
+	neither.Header = svixHeaders("other", body, time.Now())
+	if err := p.VerifyWebhook(neither, []byte(body)); !errors.Is(err, payment.ErrBadSignature) {
+		t.Fatalf("both bad err = %v", err)
+	}
+}
+
+func TestSumopodParseWebhookPreferredTypeAndFlexibleAmount(t *testing.T) {
+	p := payment.NewSumopod(payment.SumopodConfig{APIKey: "key", WebhookToken: "whtok_abc"})
+
+	for _, tc := range []struct {
+		name   string
+		body   string
+		status string
+		amount int64
+		id     string
+	}{
+		{
+			name:   "type outranks unknown status",
+			body:   `{"type":"payment.completed","status":"pending","data":{"order_id":"o7","amount":"50000"}}`,
+			status: "paid", amount: 50000,
+		},
+		{
+			name:   "integral float amount",
+			body:   `{"order_id":"o8","amount":50000.0,"status":"paid"}`,
+			status: "paid", amount: 50000,
+		},
+		{
+			name:   "payload id namespaced by status",
+			body:   `{"id":"pay_1","order_id":"o9","amount":50000,"status":"paid"}`,
+			status: "paid", amount: 50000, id: "pay_1:paid",
+		},
+		{
+			name:   "same payload id different status",
+			body:   `{"id":"pay_1","order_id":"o9","amount":50000,"status":"failed"}`,
+			status: "failed", amount: 50000, id: "pay_1:failed",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			ev, err := p.ParseWebhook(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev.Status != tc.status || ev.Amount != tc.amount {
+				t.Fatalf("event = %+v", ev)
+			}
+			if tc.id != "" && ev.ID != tc.id {
+				t.Fatalf("id = %q want %q", ev.ID, tc.id)
+			}
+		})
+	}
+
+	for _, body := range []string{
+		`{"order_id":"o10","status":"paid"}`,
+		`{"order_id":"o11","status":"paid","amount":"abc"}`,
+		`{"order_id":"o12","status":"paid","amount":12.5}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		if _, err := p.ParseWebhook(req); err == nil {
+			t.Fatalf("expected error for body %s", body)
+		}
 	}
 }
 

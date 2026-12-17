@@ -98,6 +98,28 @@ func TestWebhookMapsDomainErrors(t *testing.T) {
 	}
 }
 
+func TestWebhookMalformedPayloadIs400(t *testing.T) {
+	_, sig, srv := newWebhookServer(t)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, signedRequest("{", sig))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
+func TestWebhookMapsConflict(t *testing.T) {
+	fake := &fakeWebhook{err: httpx.Conflict("nominal pembayaran tidak sesuai")}
+	provider := payment.NewSandbox("http://localhost:8080/sandbox", payment.Signature{Secret: "secret"})
+	h := handlers.NewWebhook(fake, provider)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/webhooks/payments", h.Payments)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, signedRequest(webhookBody, payment.Signature{Secret: "secret"}))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
 func TestWebhookTamperedBodyIs401(t *testing.T) {
 	_, sig, srv := newWebhookServer(t)
 	req := signedRequest(webhookBody, sig)

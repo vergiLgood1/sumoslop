@@ -204,6 +204,44 @@ func TestLoadRejectsInvalidSumopodBaseURL(t *testing.T) {
 	}
 }
 
+func TestLoadSumopodRejectsInvalidWebhookSecret(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", "key")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_SECRET", "not-base64!")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error for invalid webhook secret")
+	}
+}
+
+func TestLoadSumopodTrimsWhitespaceCredentials(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", " key ")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_SECRET", " whsec_c2VjcmV0 ")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SumopodAPIKey != "key" || cfg.SumopodWebhookSecret != "whsec_c2VjcmV0" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+}
+
+func TestLoadSumopodRequiresHTTPSInProduction(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("ALLOWED_ORIGINS", "https://app.example.com")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", "key")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "whtok_abc")
+	t.Setenv("SUMOPOD_PAYMENT_BASE_URL", "http://api-pay.sumopod.com")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error for http base url in production")
+	}
+}
+
 func TestLoadRejectsHalfBootstrap(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "admin@example.com")

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -65,12 +66,12 @@ func Load() (Config, error) {
 		SandboxBaseURL:  env("SANDBOX_BASE_URL", sandboxDefault),
 		WebhookTarget:   env("WEBHOOK_TARGET", webhookDefault),
 
-		SumopodAPIKey:        env("SUMOPOD_PAYMENT_API_KEY", ""),
-		SumopodBaseURL:       strings.TrimRight(env("SUMOPOD_PAYMENT_BASE_URL", "https://api-pay-sandbox.sumopod.com"), "/"),
-		SumopodWebhookSecret: env("SUMOPOD_PAYMENT_WEBHOOK_SECRET", ""),
-		SumopodWebhookToken:  env("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", ""),
-		SumopodSuccessURL:    env("SUMOPOD_PAYMENT_SUCCESS_URL", ""),
-		SumopodCancelURL:     env("SUMOPOD_PAYMENT_CANCEL_URL", ""),
+		SumopodAPIKey:        strings.TrimSpace(env("SUMOPOD_PAYMENT_API_KEY", "")),
+		SumopodBaseURL:       strings.TrimRight(strings.TrimSpace(env("SUMOPOD_PAYMENT_BASE_URL", "https://api-pay-sandbox.sumopod.com")), "/"),
+		SumopodWebhookSecret: strings.TrimSpace(env("SUMOPOD_PAYMENT_WEBHOOK_SECRET", "")),
+		SumopodWebhookToken:  strings.TrimSpace(env("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "")),
+		SumopodSuccessURL:    strings.TrimSpace(env("SUMOPOD_PAYMENT_SUCCESS_URL", "")),
+		SumopodCancelURL:     strings.TrimSpace(env("SUMOPOD_PAYMENT_CANCEL_URL", "")),
 
 		BootstrapAdminEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL"))),
 		BootstrapAdminPassword: os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
@@ -106,8 +107,15 @@ func Load() (Config, error) {
 		invalid = append(invalid, fmt.Sprintf("PAYMENT_PROVIDER=%q", cfg.PaymentProvider))
 	}
 	if cfg.PaymentProvider == "sumopod" {
-		if _, err := parseHTTPURL(cfg.SumopodBaseURL); err != nil {
+		u, err := parseHTTPURL(cfg.SumopodBaseURL)
+		if err != nil || (cfg.AppEnv == "production" && u.Scheme != "https") {
 			invalid = append(invalid, "SUMOPOD_PAYMENT_BASE_URL")
+		}
+	}
+	if cfg.SumopodWebhookSecret != "" {
+		key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(cfg.SumopodWebhookSecret, "whsec_"))
+		if err != nil || len(key) == 0 {
+			invalid = append(invalid, "SUMOPOD_PAYMENT_WEBHOOK_SECRET")
 		}
 	}
 	if len(invalid) > 0 {

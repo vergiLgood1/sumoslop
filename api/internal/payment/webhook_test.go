@@ -4,7 +4,6 @@ package payment_test
 
 import (
 	"context"
-	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -225,4 +224,56 @@ func TestWebhookFailedAndExpiredDoNotCredit(t *testing.T) {
 	}
 }
 
-var _ = http.StatusOK
+func TestWebhookPaidAfterExpiredCreditsOnce(t *testing.T) {
+	pool, svc, _, userID := newPaymentFixture(t)
+	ctx := context.Background()
+
+	topup, err := svc.CreateTopup(ctx, userID, 50000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := svc.HandleWebhook(ctx, payment.Event{
+		ID: "evt_expired_first", ProviderRef: topup.ProviderRef, Amount: 50000,
+		Status: "expired", OccurredAt: time.Now(),
+	})
+	if err != nil || replayed {
+		t.Fatalf("expired replayed=%v err=%v", replayed, err)
+	}
+
+	replayed, err = svc.HandleWebhook(ctx, payment.Event{
+		ID: "evt_paid_late", ProviderRef: topup.ProviderRef, Amount: 50000,
+		Status: "paid", OccurredAt: time.Now(),
+	})
+	if err != nil || replayed {
+		t.Fatalf("paid replayed=%v err=%v", replayed, err)
+	}
+	var status string
+	var paidAt *time.Time
+	if err := pool.QueryRow(ctx, `SELECT status, paid_at FROM topups WHERE id = $1`, topup.ID).Scan(&status, &paidAt); err != nil {
+		t.Fatal(err)
+	}
+	if status != "paid" || paidAt == nil {
+		t.Fatalf("status=%q paid_at=%v", status, paidAt)
+	}
+	var balance int64
+	if err := pool.QueryRow(ctx, `SELECT balance FROM wallets WHERE user_id = $1`, userID).Scan(&balance); err != nil {
+		t.Fatal(err)
+	}
+	if balance != 50000 {
+		t.Fatalf("balance=%d", balance)
+	}
+
+	replayed, err = svc.HandleWebhook(ctx, payment.Event{
+		ID: "evt_paid_late", ProviderRef: topup.ProviderRef, Amount: 50000,
+		Status: "paid", OccurredAt: time.Now(),
+	})
+	if err != nil || !replayed {
+		t.Fatalf("replay replayed=%v err=%v", replayed, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT balance FROM wallets WHERE user_id = $1`, userID).Scan(&balance); err != nil {
+		t.Fatal(err)
+	}
+	if balance != 50000 {
+		t.Fatalf("replay balance=%d", balance)
+	}
+}

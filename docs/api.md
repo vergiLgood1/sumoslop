@@ -124,8 +124,8 @@ missing.
 | `PAYMENT_PROVIDER`      | `sandbox`                                        | `sandbox` or `sumopod`.                           |
 | `PAYMENT_WEBHOOK_SECRET`| `dev-secret-change-me`                           | Sandbox HMAC secret. **Required** and non-default in production when `PAYMENT_PROVIDER=sandbox`. |
 | `SUMOPOD_PAYMENT_API_KEY` | —                                              | **Required** for `sumopod`. Sent as `X-Api-Key`.  |
-| `SUMOPOD_PAYMENT_BASE_URL` | `https://api-pay-sandbox.sumopod.com`         | Must be absolute `http` or `https`. Live host is `https://api-pay.sumopod.com`. |
-| `SUMOPOD_PAYMENT_WEBHOOK_SECRET` | —                                       | `whsec_...` signing secret for Svix verification. |
+| `SUMOPOD_PAYMENT_BASE_URL` | `https://api-pay-sandbox.sumopod.com`         | Must be absolute `http` or `https`; `https` is required when `APP_ENV=production`. Live host is `https://api-pay.sumopod.com`. |
+| `SUMOPOD_PAYMENT_WEBHOOK_SECRET` | —                                       | `whsec_...` signing secret for Svix verification; must be valid base64 after the prefix. |
 | `SUMOPOD_PAYMENT_WEBHOOK_TOKEN` | —                                         | `whtok_...` token for `X-Webhook-Token` verification. |
 | `SUMOPOD_PAYMENT_SUCCESS_URL` | —                                            | Optional per-payment `success_return_url`.        |
 | `SUMOPOD_PAYMENT_CANCEL_URL` | —                                             | Optional per-payment `cancel_return_url`.         |
@@ -272,11 +272,14 @@ Set the Sumopod webhook URL to `https://<api-host>/api/v1/webhooks/payments`.
 The payload may be flat or wrapped in `data`. `order_id` is the top-up UUID sent
 when the payment was created and resolves to `provider_ref`. Fields used are
 `order_id`, `amount`, `status`, `paid_at`, and `created_at`. The event id comes
-from `svix-id`, then payload `event_id` or `id`, then a SHA-256 hash of the raw
-body for token-only deliveries. Status values `completed`, `paid`,
-`success`, and `payment.completed` map to `paid`; `payment.failed` maps to
-`failed`; `payment.expired` maps to `expired`. A bare status and a type field are
-both accepted.
+from `svix-id`, then payload `event_id`, then payload `id` namespaced with the
+mapped status, then a SHA-256 hash of the raw body for token-only deliveries.
+Status values `completed`, `paid`, `success`, and `payment.completed` map to
+`paid`; `failed` and `payment.failed` map to `failed`; `expired` and
+`payment.expired` map to `expired`. A type/event field is preferred over a bare
+status when both appear. `amount` accepts an integer number or numeric string;
+a `paid` event without an amount is rejected with `400` and leaves the top-up
+pending.
 
 Verification accepts either configured mechanism:
 
@@ -294,9 +297,11 @@ Processing rules, in one transaction:
 
 1. Insert the event id into `payment_events`. A conflict means this event was
    already applied: return `200` with `{"replayed":true}` and touch nothing.
-2. Lock the pending top-up by `provider_ref`. Unknown ref → `404`.
-3. If the top-up is no longer `pending`, mark the event processed and return
-   `200`. Provider retries after a successful payment are therefore harmless.
+2. Lock the top-up by `provider_ref`. Unknown ref → `404`.
+3. If the top-up is already `paid`, or is not `pending` and the event is not
+   `paid`, mark the event processed and return `200`. A late `paid` event still
+   credits a top-up that previously became `failed` or `expired`. Provider
+   retries after a successful payment are therefore harmless.
 4. `status=paid`: amount mismatch → mark the top-up `failed`, write a
    `payment.webhook_rejected` audit entry, commit, then answer `409`.
 5. `status=paid`: mark the top-up `paid`, credit the wallet, write a ledger entry

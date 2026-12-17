@@ -82,8 +82,8 @@ Verifikasi:
 | `PAYMENT_PROVIDER` | `sandbox` | `sandbox` atau `sumopod`. Nilai lain gagal boot. |
 | `PAYMENT_WEBHOOK_SECRET` | `dev-secret-change-me` | Wajib non-default di production saat provider sandbox. |
 | `SUMOPOD_PAYMENT_API_KEY` | — | Wajib saat provider sumopod. |
-| `SUMOPOD_PAYMENT_BASE_URL` | `https://api-pay-sandbox.sumopod.com` | Live: `https://api-pay.sumopod.com`. Harus http/https. |
-| `SUMOPOD_PAYMENT_WEBHOOK_SECRET` | — | `whsec_...` untuk verifikasi Svix. |
+| `SUMOPOD_PAYMENT_BASE_URL` | `https://api-pay-sandbox.sumopod.com` | Live: `https://api-pay.sumopod.com`. Harus http/https; wajib https di production. |
+| `SUMOPOD_PAYMENT_WEBHOOK_SECRET` | — | `whsec_...` untuk verifikasi Svix; harus base64 valid setelah prefix. |
 | `SUMOPOD_PAYMENT_WEBHOOK_TOKEN` | — | `whtok_...` untuk verifikasi token. |
 | `SUMOPOD_PAYMENT_SUCCESS_URL` | — | Opsional, dikirim sebagai `success_return_url`. |
 | `SUMOPOD_PAYMENT_CANCEL_URL` | — | Opsional, dikirim sebagai `cancel_return_url`. |
@@ -111,3 +111,14 @@ Update `docs/api.md`, `docs/deploy.md`, `api/.env.example`, `README.md`, dan
 `docs/sumopod-features.md`: env baru, cara verifikasi webhook, status top-up, dan
 catatan jujur bahwa adapter diuji terhadap fake server, belum terhadap sandbox asli
 tanpa API key.
+
+## 8. Revisi pasca-review
+
+- `paid` tetap boleh mengkredit top-up yang sudah `failed`/`expired`, kecuali yang
+  sudah `paid`; replay tetap idempoten.
+- Secret Svix divalidasi saat boot; production mewajibkan base URL `https`.
+- Tipe event diprioritaskan di atas `status`; `amount` menerima angka atau string,
+  dan event `paid` tanpa `amount` ditolak `400` tanpa menutup top-up.
+- `id` payload diberi namespace status agar event berbeda dengan id pembayaran yang
+  sama tidak saling menimpa; `payment_link_url` wajib http/https dengan host.
+- Log `topup paid` dipindah setelah commit.

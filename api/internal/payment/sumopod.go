@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -123,6 +125,10 @@ func (s *Sumopod) CreateTopup(ctx context.Context, in CreateTopupInput) (TopupRe
 	if link == "" {
 		return TopupResult{}, fmt.Errorf("payment provider returned no payment link")
 	}
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return TopupResult{}, fmt.Errorf("payment provider returned an invalid payment link")
+	}
 	return TopupResult{ProviderRef: in.TopupID.String(), PaymentURL: link}, nil
 }
 
@@ -181,6 +187,38 @@ func verifySvix(secret string, h http.Header, body []byte, now time.Time) error 
 	return ErrBadSignature
 }
 
+type sumopodAmount struct {
+	Set   bool
+	Value int64
+}
+
+func (a *sumopodAmount) UnmarshalJSON(data []byte) error {
+	raw := strings.TrimSpace(string(data))
+	if raw == "" || raw == "null" {
+		return nil
+	}
+	if strings.HasPrefix(raw, `"`) {
+		var s string
+		if err := json.Unmarshal(data, &s); err != nil {
+			return err
+		}
+		raw = strings.TrimSpace(s)
+	}
+	if raw == "" {
+		return fmt.Errorf("empty amount")
+	}
+	if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		a.Set, a.Value = true, n
+		return nil
+	}
+	f, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) {
+		return fmt.Errorf("invalid amount %q", raw)
+	}
+	a.Set, a.Value = true, int64(f)
+	return nil
+}
+
 type sumopodPayload struct {
 	EventID   string          `json:"event_id"`
 	ID        string          `json:"id"`
@@ -189,7 +227,7 @@ type sumopodPayload struct {
 	EventType string          `json:"event_type"`
 	PaymentID string          `json:"payment_id"`
 	OrderID   string          `json:"order_id"`
-	Amount    *int64          `json:"amount"`
+	Amount    sumopodAmount   `json:"amount"`
 	Status    string          `json:"status"`
 	PaidAt    *time.Time      `json:"paid_at"`
 	CreatedAt *time.Time      `json:"created_at"`
@@ -217,16 +255,33 @@ func (s *Sumopod) ParseWebhook(r *http.Request) (Event, error) {
 		return Event{}, fmt.Errorf("missing order_id")
 	}
 
-	statusRaw := firstNonEmpty(payload.Status, nested.Status,
-		payload.Type, payload.Event, payload.EventType, nested.Type, nested.Event, nested.EventType)
-	status, err := mapSumopodStatus(statusRaw)
-	if err != nil {
-		return Event{}, err
+	types := []string{payload.Type, payload.Event, payload.EventType, nested.Type, nested.Event, nested.EventType}
+	statuses := []string{payload.Status, nested.Status}
+	var status, statusRaw string
+	for _, rawStatus := range append(types, statuses...) {
+		if rawStatus == "" {
+			continue
+		}
+		if statusRaw == "" {
+			statusRaw = rawStatus
+		}
+		if mapped, err := mapSumopodStatus(rawStatus); err == nil {
+			status = mapped
+			break
+		}
+	}
+	if status == "" {
+		return Event{}, fmt.Errorf("unknown payment status %q", statusRaw)
 	}
 
 	eventID := r.Header.Get("svix-id")
 	if eventID == "" {
-		eventID = firstNonEmpty(payload.EventID, payload.ID, nested.EventID, nested.ID)
+		eventID = firstNonEmpty(payload.EventID, nested.EventID)
+	}
+	if eventID == "" {
+		if payloadID := firstNonEmpty(payload.ID, nested.ID); payloadID != "" {
+			eventID = payloadID + ":" + status
+		}
 	}
 	if eventID == "" {
 		sum := sha256.Sum256(raw)
@@ -234,10 +289,14 @@ func (s *Sumopod) ParseWebhook(r *http.Request) (Event, error) {
 	}
 
 	var amount int64
-	if payload.Amount != nil {
-		amount = *payload.Amount
-	} else if nested.Amount != nil {
-		amount = *nested.Amount
+	amountSet := false
+	if payload.Amount.Set {
+		amount, amountSet = payload.Amount.Value, true
+	} else if nested.Amount.Set {
+		amount, amountSet = nested.Amount.Value, true
+	}
+	if status == "paid" && !amountSet {
+		return Event{}, fmt.Errorf("missing amount for paid event")
 	}
 
 	occurred := firstTime(payload.PaidAt, nested.PaidAt, payload.CreatedAt, nested.CreatedAt)

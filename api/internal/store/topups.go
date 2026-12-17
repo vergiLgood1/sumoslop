@@ -54,7 +54,7 @@ func GetTopupByID(ctx context.Context, db DBTX, userID, id uuid.UUID) (TopupRow,
 	return scanTopup(db.QueryRow(ctx, `SELECT `+topupColumns+` FROM topups WHERE id = $1 AND user_id = $2`, id, userID))
 }
 
-// GetTopupByRefForUpdate locks a pending top-up by provider reference for webhook handling.
+// GetTopupByRefForUpdate locks a top-up by provider reference for webhook handling.
 func GetTopupByRefForUpdate(ctx context.Context, tx pgx.Tx, ref string) (TopupRow, error) {
 	return scanTopup(tx.QueryRow(ctx, `SELECT `+topupColumns+` FROM topups WHERE provider_ref = $1 FOR UPDATE`, ref))
 }

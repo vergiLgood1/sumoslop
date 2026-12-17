@@ -63,7 +63,7 @@ api/
 - Produces: `store.AttachProviderRef(ctx, db, id, ref, paymentURL string) error`, `store.MarkTopupExpired(ctx, db, id) error`, `store.TopupRow.PaymentURL *string`.
 - Consumes: existing `store.InsertTopup`, `store.GetTopupByID`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `api/internal/payment/service_test.go`:
 
@@ -96,12 +96,12 @@ func TestCreateTopupPersistsPaymentURL(t *testing.T) {
 
 Update `failingProvider` in the same file with `VerifyWebhook` stub. Also update any other `Test*Provider` fixtures implementing `payment.Provider`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd api && docker compose up -d postgres valkey --wait && make migrate-up && go test -tags=integration ./internal/payment -run TestCreateTopupPersistsPaymentURL -v`
 Expected: compile failure on missing `VerifyWebhook`/`payment_url` persistence.
 
-- [ ] **Step 3: Implement migration, store, and service**
+- [x] **Step 3: Implement migration, store, and service**
 
 `000003_topup_payment_url.up.sql`:
 
@@ -127,12 +127,12 @@ func MarkTopupExpired(ctx context.Context, db DBTX, id uuid.UUID) error {
 
 In `payment/service.go`: `CreateTopup` passes `res.PaymentURL` to `AttachProviderRef`. In `toTopup`, use stored `row.PaymentURL` when non-nil and non-empty, otherwise the existing `URLBuilder` fallback.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd api && make migrate-up && go test -tags=integration ./internal/payment -v`
 Expected: PASS, including existing top-up tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/migrations api/internal/store/topups.go api/internal/payment/service.go api/internal/payment/service_test.go
@@ -150,7 +150,7 @@ git commit -m "feat(payment): persist hosted payment URLs and add expired state"
 - Produces: `Provider.VerifyWebhook(r *http.Request, body []byte) error`; `handlers.NewWebhook(svc WebhookService, provider payment.Provider) *Webhook`.
 - Consumes: `payment.ErrBadSignature`.
 
-- [ ] **Step 1: Write/update failing tests**
+- [x] **Step 1: Write/update failing tests**
 
 Update `webhook_test.go` helper to call `handlers.NewWebhook(fake, provider)` with a sandbox provider whose signature secret is `"secret"`. Keep all existing 401/200 tests. Add:
 
@@ -172,12 +172,12 @@ func TestWebhookMapsDomainErrors(t *testing.T) {
 
 Change `fakeWebhook` to hold `err error` and return it from `HandleWebhook`. Set `provider` in test file accordingly.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd api && go test ./internal/httpapi/handlers -run TestWebhook -v`
 Expected: compile failure on `fakeWebhook.err`/new constructor signature.
 
-- [ ] **Step 3: Implement verification seam and handler mapping**
+- [x] **Step 3: Implement verification seam and handler mapping**
 
 In `provider.go` add `VerifyWebhook(r *http.Request, body []byte) error` to `Provider`.
 
@@ -191,12 +191,12 @@ func (s *Sandbox) VerifyWebhook(r *http.Request, body []byte) error {
 
 In `handlers/webhook.go`: remove `sig` and `now` fields; read body once as before; call `h.provider.VerifyWebhook(r, raw)`; on `errors.Is(err, payment.ErrBadSignature)` return 401 with `"signature tidak valid"`; other verify errors 400; restore body and call `ParseWebhook`; on `HandleWebhook` error, if `errors.As(err, &apiErr)` for `*httpx.Error`, call `httpx.WriteError(w, err)` and return, else log and return 500 `"webhook gagal diproses"`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd api && go test ./internal/httpapi/handlers ./internal/payment -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/internal/payment/provider.go api/internal/payment/sandbox.go api/internal/httpapi/handlers/webhook.go api/internal/httpapi/handlers/webhook_test.go api/internal/payment/service_test.go
@@ -214,7 +214,7 @@ git commit -m "refactor(payment): verify webhooks inside the provider"
 - Produces: `payment.SumopodConfig{APIKey, BaseURL, WebhookSecret, WebhookToken, SuccessURL, CancelURL string}`, `payment.NewSumopod(cfg SumopodConfig) *Sumopod`, methods `Name() string`, `CreateTopup(ctx, CreateTopupInput) (TopupResult, error)`, `VerifyWebhook(*http.Request, []byte) error`, `ParseWebhook(*http.Request) (Event, error)`.
 - Consumes: `CreateTopupInput`, `TopupResult`, `Event`, `ErrBadSignature`.
 
-- [ ] **Step 1: Write failing unit tests**
+- [x] **Step 1: Write failing unit tests**
 
 Create `sumopod_test.go` (`package payment_test`) with fake `httptest.Server` covering:
 
@@ -251,12 +251,12 @@ func TestSumopodParseWebhook(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd api && go test ./internal/payment -run TestSumopod -v`
 Expected: compile failure, `NewSumopod` undefined.
 
-- [ ] **Step 3: Implement `sumopod.go`**
+- [x] **Step 3: Implement `sumopod.go`**
 
 Implement:
 - `Sumopod` holds config, `baseURL` trimmed right `/`, `client *http.Client{Timeout: 10 * time.Second}`, `now func() time.Time` default `time.Now`.
@@ -265,12 +265,12 @@ Implement:
 - `VerifyWebhook`: try token when `WebhookToken != ""` using `subtle.ConstantTimeCompare`; try Svix when `WebhookSecret != ""`; return nil if either matches, else `ErrBadSignature`. Svix: require `svix-id`, `svix-timestamp`, `svix-signature`; parse timestamp integer; reject if absolute skew > 5 minutes; strip `whsec_`, base64 decode; HMAC-SHA256 over `id + "." + ts + "." + body`; accept any space-separated `v1,<base64>` that matches constant time.
 - `ParseWebhook`: read body up to 1 MiB; decode flat fields plus optional `data` object; resolve order_id, amount, status/type from top-level then data; map `completed|paid|success|payment.completed` -> `paid`, `failed|payment.failed` -> `failed`, `expired|payment.expired` -> `expired`, else error; require order_id and non-empty mapped status; event id from `svix-id` header, then payload `event_id`/`id`, then `"sha256:" + hex(sha256(body))`; occurred_at from `paid_at`/`created_at` or now; Raw is body.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd api && go test ./internal/payment -run TestSumopod -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/internal/payment/sumopod.go api/internal/payment/sumopod_test.go
@@ -287,7 +287,7 @@ git commit -m "feat(payment): add Sumopod Managed Payment provider"
 **Interfaces:**
 - Consumes: `store.MarkTopupFailed`, `store.MarkTopupExpired`, `Event.Status`.
 
-- [ ] **Step 1: Write failing integration test**
+- [x] **Step 1: Write failing integration test**
 
 Add to `webhook_test.go`:
 
@@ -315,12 +315,12 @@ func TestWebhookFailedAndExpiredDoNotCredit(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd api && make migrate-up && go test -tags=integration ./internal/payment -run TestWebhookFailedAndExpiredDoNotCredit -v`
 Expected: FAIL because current code credits or leaves status pending.
 
-- [ ] **Step 3: Implement status switch**
+- [x] **Step 3: Implement status switch**
 
 In `HandleWebhook`, after loading locked top-up and checking `topup.Status != "pending"`, branch on `ev.Status`:
 - `"paid"`: existing amount check, mark paid, credit wallet, audit `payment.webhook_received`, mark event processed, log.
@@ -328,12 +328,12 @@ In `HandleWebhook`, after loading locked top-up and checking `topup.Status != "p
 - `"expired"`: `store.MarkTopupExpired`; audit same with status `"expired"`; mark event processed.
 - default: return `httpx.BadRequest("status pembayaran tidak dikenal")` (transaction rolls back).
 
-- [ ] **Step 4: Run all payment integration tests**
+- [x] **Step 4: Run all payment integration tests**
 
 Run: `cd api && go test -tags=integration ./internal/payment -v`
 Expected: PASS, including amount mismatch and concurrent duplicate tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/internal/payment/webhook.go api/internal/payment/webhook_test.go
@@ -351,7 +351,7 @@ git commit -m "feat(payment): settle failed and expired top-up webhooks"
 - Produces config fields `SumopodAPIKey`, `SumopodBaseURL`, `SumopodWebhookSecret`, `SumopodWebhookToken`, `SumopodSuccessURL`, `SumopodCancelURL`.
 - Consumes: Task 1 migration/store, Task 2 handler constructor, Task 3 `NewSumopod`, Task 4 status handling.
 
-- [ ] **Step 1: Write failing config tests**
+- [x] **Step 1: Write failing config tests**
 
 Add to `config_test.go`:
 - default `SumopodBaseURL` equals `https://api-pay-sandbox.sumopod.com`.
@@ -361,12 +361,12 @@ Add to `config_test.go`:
 - sumopod with API key + `SUMOPOD_PAYMENT_WEBHOOK_TOKEN` accepted in production without `PAYMENT_WEBHOOK_SECRET` (with `ALLOWED_ORIGINS` set).
 - invalid `SUMOPOD_PAYMENT_BASE_URL` (not absolute http/https) rejected.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd api && go test ./internal/config -v`
 Expected: compile/field failures and missing validation failures.
 
-- [ ] **Step 3: Implement config and factory**
+- [x] **Step 3: Implement config and factory**
 
 In `config.go`: add fields, load env:
 - `SUMOPOD_PAYMENT_API_KEY`
@@ -380,11 +380,11 @@ In `main.go`: create provider by switch:
 - default sandbox: existing `payment.NewSandbox`.
 Then `paymentSvc := payment.NewService(pool, paymentProvider, cfg.PaymentProvider)`. Create `sandboxPage` only when provider is sandbox. Pass `Webhook: handlers.NewWebhook(paymentSvc, paymentProvider)` and nil-safe `Sandbox: sandboxPage`.
 
-- [ ] **Step 4: Add Sumopod end-to-end integration test**
+- [x] **Step 4: Add Sumopod end-to-end integration test**
 
 Add to `api/internal/payment/webhook_test.go` (or a new `sumopod_integration_test.go` with `//go:build integration`): start fake Sumopod server returning `{"payment_link_url":"https://pay.example/x"}`, build `payment.NewSumopod` pointing at it with API key and `whsec_` secret, create top-up, then post a `payment.completed` webhook through `handlers.NewWebhook(svc, provider)` signed with Svix headers. Assert 200, wallet balance credited once, second identical request returns `"replayed":true` and balance unchanged.
 
-- [ ] **Step 5: Update docs and env example**
+- [x] **Step 5: Update docs and env example**
 
 - `api/.env.example`: add the six Sumopod variables with sandbox base URL and empty secrets.
 - `docs/api.md`: update config table, remove stub note, document Sumopod webhook fields/verification/statuses and `payment_url` persistence.
@@ -392,7 +392,7 @@ Add to `api/internal/payment/webhook_test.go` (or a new `sumopod_integration_tes
 - `docs/sumopod-features.md`: update Sumoslop mapping rows from stub to implemented, noting verified against fake server not live Sumopod.
 - `README.md`: update payment feature and known gaps honestly.
 
-- [ ] **Step 6: Run full verification**
+- [x] **Step 6: Run full verification**
 
 Run:
 ```bash
@@ -401,7 +401,7 @@ cd ../web && bun run typecheck && bun run test && bun run build
 ```
 Expected: all passing; migration version 3 applied. Also run `cd api && make migrate-down` once? Do not drop the integration DB unless re-migrating; if run, follow with `make migrate-up` and integration tests.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add api/internal/config api/cmd/server/main.go api/internal/payment api/.env.example docs README.md docs/superpowers/specs docs/superpowers/plans

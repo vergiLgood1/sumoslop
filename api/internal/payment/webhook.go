@@ -23,6 +23,8 @@ func (s *Service) HandleWebhook(ctx context.Context, ev Event) (bool, error) {
 
 	var replayed bool
 	var outcomeErr error
+	var paidTopupID string
+	var paidAmount int64
 
 	err := s.pool.InTx(ctx, func(tx pgx.Tx) error {
 		payload := ev.Raw
@@ -46,7 +48,7 @@ func (s *Service) HandleWebhook(ctx context.Context, ev Event) (bool, error) {
 			return err
 		}
 
-		if topup.Status != "pending" {
+		if topup.Status == "paid" || (topup.Status != "pending" && ev.Status != "paid") {
 			return store.MarkPaymentEventProcessed(ctx, tx, eventRowID)
 		}
 
@@ -92,7 +94,8 @@ func (s *Service) HandleWebhook(ctx context.Context, ev Event) (bool, error) {
 				return err
 			}
 
-			slog.Info("topup paid", "topup_id", topup.ID.String(), "amount", topup.Amount)
+			paidTopupID = topup.ID.String()
+			paidAmount = topup.Amount
 			return nil
 
 		case "failed", "expired":
@@ -124,6 +127,9 @@ func (s *Service) HandleWebhook(ctx context.Context, ev Event) (bool, error) {
 	}
 	if outcomeErr != nil {
 		return false, outcomeErr
+	}
+	if paidTopupID != "" {
+		slog.Info("topup paid", "topup_id", paidTopupID, "amount", paidAmount)
 	}
 	return replayed, nil
 }
