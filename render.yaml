@@ -16,6 +16,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
+    # Wait for the CI checks on the pushed commit before deploying.
+    autoDeployTrigger: checksPass
     envVars:
       - key: APP_ENV
         value: production
@@ -57,9 +59,12 @@ services:
     rootDir: web
     buildCommand: bun install --frozen-lockfile && bun run build
     staticPublishPath: ./dist
+    autoDeployTrigger: checksPass
     envVars:
       - key: SKIP_INSTALL_DEPS
         value: "true"
+      - key: BUN_VERSION
+        value: 1.4.5
       # Baked into the bundle at build time.
       - key: VITE_API_URL
         value: https://sumoslop-api.onrender.com/api/v1

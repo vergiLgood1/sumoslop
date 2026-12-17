@@ -183,6 +183,8 @@ The integration suite pins down behavior that a status-code check would miss:
 
 The console suite covers auth boot and 401 handling, route rendering, API mapping, and the main list and mutation flows.
 
+GitHub Actions runs the same checks on every push to `main` and every pull request, in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The API job lints, runs unit tests, starts PostgreSQL and Valkey, applies migrations, runs the integration suite, then builds the Docker image and waits for `/healthz` from a container booted with production settings. The web job typechecks, tests and builds with Bun 1.4.5.
+
 ## Security design
 
 - Passwords use argon2id with OWASP baseline parameters and are never logged.
@@ -214,7 +216,7 @@ The console suite covers auth boot and 401 handling, route rendering, API mappin
 - No refunds, withdrawals or real subscription plans. `plan` is fixed to `free` and `organization` is a synthetic personal organization.
 - `adminUser.phone` is always empty; there is no phone column yet.
 - Single tenant: no organization membership, invitations or roles below `admin`.
-- Deployment is a Blueprint, not CI. There is no pipeline that runs the test suites before a deploy, and no automated smoke test after one. The manual checks are in [`docs/deploy.md`](docs/deploy.md).
+- Deployment has no post-deploy smoke test. CI verifies the image locally and Render waits for those checks, but nothing probes the live URL after a deploy. The manual checks are in [`docs/deploy.md`](docs/deploy.md).
 - The Blueprint targets Render's free tier. That tier sleeps on idle and its PostgreSQL expires after 30 days, which is fine for a review window and not for long-lived hosting.
 
 ## Reference material

@@ -24,7 +24,9 @@ static site, then redeploy both.
 
 ## Deploy steps
 
-1. Push the repository to GitHub.
+1. Push the repository to GitHub. CI runs on `main` and on pull requests; the
+   Blueprint sets `autoDeployTrigger: checksPass`, so Render waits for those checks
+   before redeploying after the first sync.
 2. In the Render Dashboard, choose **New > Blueprint** and select the repository.
 3. Render prompts for the two `sync: false` values. Enter a bootstrap admin email and
    a password of at least 12 characters. No shell access is needed on the free plan.
@@ -42,6 +44,10 @@ static site, then redeploy both.
 7. Delete or rotate the bootstrap credentials after the first successful login by
    clearing `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in the dashboard.
    The admin account and its password remain unchanged.
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs the gates before a
+redeploy: API lint, unit tests, migrations, integration tests, a container smoke test
+against `/healthz`, and web typecheck, tests and build.
 
 ## Environment variables
 

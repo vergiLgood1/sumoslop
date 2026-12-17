@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+
+      - name: Lint
+        working-directory: api
+        run: make lint
+
+      - name: Unit tests
+        working-directory: api
+        run: make test
+
+      - name: Start database and cache
+        working-directory: api
+        run: docker compose up -d postgres valkey --wait
+
+      - name: Run migrations
+        working-directory: api
+        run: make migrate-up
+
+      - name: Integration tests
+        working-directory: api
+        run: make test-integration
+
+      - name: Smoke test the API image
+        working-directory: api
+        run: |
+          network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(docker compose ps -q postgres)")
+          docker build -t sumoslop-api:ci .
+          docker run -d --name sumoslop-api --network "$network" -p 18080:8080 \
+            -e APP_ENV=production \
+            -e PORT=8080 \
+            -e DATABASE_URL='postgres://sumoslop:sumoslop@postgres:5432/sumoslop?sslmode=disable' \
+            -e REDIS_URL='redis://valkey:6379/0' \
+            -e ALLOWED_ORIGINS='https://sumoslop-web.onrender.com' \
+            -e SESSION_SAMESITE=none \
+            -e PAYMENT_WEBHOOK_SECRET='ci-smoke-secret' \
+            -e BOOTSTRAP_ADMIN_EMAIL='admin@example.com' \
+            -e BOOTSTRAP_ADMIN_PASSWORD='ci-password-123' \
+            sumoslop-api:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:18080/healthz >/dev/null; then
+              echo "API image is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs sumoslop-api
+          exit 1
+
+      - name: Tear down
+        if: always()
+        working-directory: api
+        run: |
+          docker rm -f sumoslop-api || true
+          docker compose down -v
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test
+
+      - name: Build
+        run: bun run build
