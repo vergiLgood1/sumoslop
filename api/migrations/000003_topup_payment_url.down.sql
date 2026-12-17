@@ -1,0 +1,2 @@
+ALTER TABLE topups ALTER COLUMN payment_url DROP DEFAULT;
+ALTER TABLE topups DROP COLUMN IF EXISTS payment_url;

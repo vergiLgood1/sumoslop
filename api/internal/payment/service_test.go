@@ -132,10 +132,38 @@ type failingProvider struct{}
 func (failingProvider) CreateTopup(ctx context.Context, in payment.CreateTopupInput) (payment.TopupResult, error) {
 	return payment.TopupResult{}, http.ErrHandlerTimeout
 }
+func (failingProvider) VerifyWebhook(r *http.Request, body []byte) error { return nil }
 func (failingProvider) ParseWebhook(r *http.Request) (payment.Event, error) {
 	return payment.Event{}, nil
 }
 func (failingProvider) Name() string { return "sandbox" }
+
+type fixedURLProvider struct{}
+
+func (fixedURLProvider) CreateTopup(ctx context.Context, in payment.CreateTopupInput) (payment.TopupResult, error) {
+	return payment.TopupResult{ProviderRef: "ext_1", PaymentURL: "https://pay.example/ext_1"}, nil
+}
+func (fixedURLProvider) VerifyWebhook(r *http.Request, body []byte) error { return nil }
+func (fixedURLProvider) ParseWebhook(r *http.Request) (payment.Event, error) {
+	return payment.Event{}, nil
+}
+func (fixedURLProvider) Name() string { return "sumopod" }
+
+func TestCreateTopupPersistsPaymentURL(t *testing.T) {
+	pool, _, _, userID := newPaymentFixture(t)
+	svc := payment.NewService(pool, fixedURLProvider{}, "sumopod")
+	topup, err := svc.CreateTopup(context.Background(), userID, 50000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.GetTopup(context.Background(), userID, topup.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PaymentURL != "https://pay.example/ext_1" || got.ProviderRef != "ext_1" {
+		t.Fatalf("got=%+v", got)
+	}
+}
 
 var (
 	_ = pgx.Tx(nil)

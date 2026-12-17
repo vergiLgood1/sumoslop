@@ -17,16 +17,17 @@ type TopupRow struct {
 	Status      string
 	Provider    string
 	ProviderRef *string
+	PaymentURL  *string
 	ExpiresAt   time.Time
 	CreatedAt   time.Time
 	PaidAt      *time.Time
 }
 
-const topupColumns = `id, user_id, amount, status, provider, provider_ref, expires_at, created_at, paid_at`
+const topupColumns = `id, user_id, amount, status, provider, provider_ref, payment_url, expires_at, created_at, paid_at`
 
 func scanTopup(row pgx.Row) (TopupRow, error) {
 	var t TopupRow
-	err := row.Scan(&t.ID, &t.UserID, &t.Amount, &t.Status, &t.Provider, &t.ProviderRef,
+	err := row.Scan(&t.ID, &t.UserID, &t.Amount, &t.Status, &t.Provider, &t.ProviderRef, &t.PaymentURL,
 		&t.ExpiresAt, &t.CreatedAt, &t.PaidAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TopupRow{}, ErrNotFound
@@ -42,9 +43,9 @@ func InsertTopup(ctx context.Context, db DBTX, userID uuid.UUID, amount int64, p
 	return id, err
 }
 
-// AttachProviderRef stores the reference returned by the provider.
-func AttachProviderRef(ctx context.Context, db DBTX, id uuid.UUID, ref string) error {
-	_, err := db.Exec(ctx, `UPDATE topups SET provider_ref = $2 WHERE id = $1`, id, ref)
+// AttachProviderRef stores the reference and payment URL returned by the provider.
+func AttachProviderRef(ctx context.Context, db DBTX, id uuid.UUID, ref, paymentURL string) error {
+	_, err := db.Exec(ctx, `UPDATE topups SET provider_ref = $2, payment_url = $3 WHERE id = $1`, id, ref, paymentURL)
 	return err
 }
 
@@ -67,6 +68,12 @@ func MarkTopupPaid(ctx context.Context, db DBTX, id uuid.UUID, paidAt time.Time)
 // MarkTopupFailed flips a top-up to failed.
 func MarkTopupFailed(ctx context.Context, db DBTX, id uuid.UUID) error {
 	_, err := db.Exec(ctx, `UPDATE topups SET status = 'failed' WHERE id = $1`, id)
+	return err
+}
+
+// MarkTopupExpired flips a top-up to expired.
+func MarkTopupExpired(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, `UPDATE topups SET status = 'expired' WHERE id = $1`, id)
 	return err
 }
 

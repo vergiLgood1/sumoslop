@@ -55,7 +55,7 @@ func (s *Service) CreateTopup(ctx context.Context, userID uuid.UUID, amount int6
 		if err != nil {
 			return err
 		}
-		if err := store.AttachProviderRef(ctx, tx, id, res.ProviderRef); err != nil {
+		if err := store.AttachProviderRef(ctx, tx, id, res.ProviderRef, res.PaymentURL); err != nil {
 			return err
 		}
 
@@ -90,7 +90,9 @@ func (s *Service) toTopup(row store.TopupRow) Topup {
 		ref = *row.ProviderRef
 	}
 	url := ""
-	if builder, ok := s.provider.(URLBuilder); ok && ref != "" {
+	if row.PaymentURL != nil && *row.PaymentURL != "" {
+		url = *row.PaymentURL
+	} else if builder, ok := s.provider.(URLBuilder); ok && ref != "" {
 		url = builder.PaymentURL(ref)
 	}
 	return Topup{
