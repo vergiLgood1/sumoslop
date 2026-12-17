@@ -944,7 +944,7 @@ components:
         payment_url:
           type: string
           format: uri
-          description: Hosted payment page. Rebuilt from `provider_ref` on read.
+          description: Hosted payment page. Stored from the provider response; sandbox rebuilds from `provider_ref` as a fallback.
         expires_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         paid_at: { type: [string, 'null'], format: date-time }

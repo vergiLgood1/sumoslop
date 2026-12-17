@@ -57,8 +57,29 @@ func main() {
 	authSvc := auth.NewService(pool, cfg).WithAudit(auditSvc)
 	userSvc := user.NewService(pool)
 	walletSvc := wallet.NewService(pool)
-	paymentProvider := payment.NewSandbox(cfg.SandboxBaseURL, payment.Signature{Secret: cfg.WebhookSecret})
+	var (
+		paymentProvider payment.Provider
+		sandboxProvider *payment.Sandbox
+	)
+	if cfg.PaymentProvider == "sumopod" {
+		paymentProvider = payment.NewSumopod(payment.SumopodConfig{
+			APIKey:        cfg.SumopodAPIKey,
+			BaseURL:       cfg.SumopodBaseURL,
+			WebhookSecret: cfg.SumopodWebhookSecret,
+			WebhookToken:  cfg.SumopodWebhookToken,
+			SuccessURL:    cfg.SumopodSuccessURL,
+			CancelURL:     cfg.SumopodCancelURL,
+		})
+	} else {
+		sandboxProvider = payment.NewSandbox(cfg.SandboxBaseURL, payment.Signature{Secret: cfg.WebhookSecret})
+		paymentProvider = sandboxProvider
+	}
 	paymentSvc := payment.NewService(pool, paymentProvider, cfg.PaymentProvider)
+
+	var sandboxPage *payment.SandboxPage
+	if sandboxProvider != nil {
+		sandboxPage = payment.NewSandboxPage(paymentSvc, sandboxProvider, payment.Signature{Secret: cfg.WebhookSecret}, cfg.WebhookTarget)
+	}
 	productSvc := product.NewService(pool)
 	dashboardSvc := dashboard.NewService(pool)
 	limiter := middleware.NewLimiter(rdb)
@@ -72,7 +93,7 @@ func main() {
 		Me:             handlers.NewMe(userSvc, authSvc, cfg.SessionCookie),
 		Wallet:         handlers.NewWallet(walletSvc),
 		Payment:        handlers.NewPayment(paymentSvc),
-		Sandbox:        payment.NewSandboxPage(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}, cfg.WebhookTarget),
+		Sandbox:        sandboxPage,
 		Webhook:        handlers.NewWebhook(paymentSvc, paymentProvider),
 		Product:        handlers.NewProduct(productSvc),
 		Dashboard:      handlers.NewDashboard(dashboardSvc),

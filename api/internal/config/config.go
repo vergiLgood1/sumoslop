@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -23,6 +24,13 @@ type Config struct {
 	PublicBaseURL   string
 	SandboxBaseURL  string
 	WebhookTarget   string
+
+	SumopodAPIKey        string
+	SumopodBaseURL       string
+	SumopodWebhookSecret string
+	SumopodWebhookToken  string
+	SumopodSuccessURL    string
+	SumopodCancelURL     string
 
 	// BootstrapAdminEmail and BootstrapAdminPassword create or promote an admin on
 	// startup. Both empty means the step is skipped; the CLI remains for local use.
@@ -57,6 +65,13 @@ func Load() (Config, error) {
 		SandboxBaseURL:  env("SANDBOX_BASE_URL", sandboxDefault),
 		WebhookTarget:   env("WEBHOOK_TARGET", webhookDefault),
 
+		SumopodAPIKey:        env("SUMOPOD_PAYMENT_API_KEY", ""),
+		SumopodBaseURL:       strings.TrimRight(env("SUMOPOD_PAYMENT_BASE_URL", "https://api-pay-sandbox.sumopod.com"), "/"),
+		SumopodWebhookSecret: env("SUMOPOD_PAYMENT_WEBHOOK_SECRET", ""),
+		SumopodWebhookToken:  env("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", ""),
+		SumopodSuccessURL:    env("SUMOPOD_PAYMENT_SUCCESS_URL", ""),
+		SumopodCancelURL:     env("SUMOPOD_PAYMENT_CANCEL_URL", ""),
+
 		BootstrapAdminEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL"))),
 		BootstrapAdminPassword: os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
 		BootstrapAdminName:     env("BOOTSTRAP_ADMIN_NAME", "Admin"),
@@ -85,15 +100,37 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid env: %s", strings.Join(invalid, ", "))
 	}
 
+	switch cfg.PaymentProvider {
+	case "sandbox", "sumopod":
+	default:
+		invalid = append(invalid, fmt.Sprintf("PAYMENT_PROVIDER=%q", cfg.PaymentProvider))
+	}
+	if cfg.PaymentProvider == "sumopod" {
+		if _, err := parseHTTPURL(cfg.SumopodBaseURL); err != nil {
+			invalid = append(invalid, "SUMOPOD_PAYMENT_BASE_URL")
+		}
+	}
+	if len(invalid) > 0 {
+		return Config{}, fmt.Errorf("invalid env: %s", strings.Join(invalid, ", "))
+	}
+
 	var missing []string
 	if cfg.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
-	if cfg.AppEnv == "production" && cfg.WebhookSecret == "dev-secret-change-me" {
+	if cfg.AppEnv == "production" && cfg.PaymentProvider == "sandbox" && cfg.WebhookSecret == "dev-secret-change-me" {
 		missing = append(missing, "PAYMENT_WEBHOOK_SECRET")
 	}
 	if cfg.AppEnv == "production" && os.Getenv("ALLOWED_ORIGINS") == "" {
 		missing = append(missing, "ALLOWED_ORIGINS")
+	}
+	if cfg.PaymentProvider == "sumopod" {
+		if cfg.SumopodAPIKey == "" {
+			missing = append(missing, "SUMOPOD_PAYMENT_API_KEY")
+		}
+		if cfg.SumopodWebhookSecret == "" && cfg.SumopodWebhookToken == "" {
+			missing = append(missing, "SUMOPOD_PAYMENT_WEBHOOK_SECRET or SUMOPOD_PAYMENT_WEBHOOK_TOKEN")
+		}
 	}
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("missing required env: %s", strings.Join(missing, ", "))
@@ -123,6 +160,17 @@ func listenAddr() string {
 		return ":" + port
 	}
 	return ":8080"
+}
+
+func parseHTTPURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("not an absolute http url")
+	}
+	return u, nil
 }
 
 func env(key, fallback string) string {

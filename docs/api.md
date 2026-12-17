@@ -113,7 +113,7 @@ missing.
 
 | Variable                | Default                                          | Notes                                             |
 | ----------------------- | ------------------------------------------------ | ------------------------------------------------- |
-| `APP_ENV`               | `development`                                    | `production` turns on `Secure` cookies and demands a real webhook secret. |
+| `APP_ENV`               | `development`                                    | `production` turns on `Secure` cookies and demands a real sandbox webhook secret when the sandbox provider is active. |
 | `HTTP_ADDR`             | `:8080`, else `:$PORT`                            | Explicit listen address wins over the platform port. |
 | `DATABASE_URL`          | —                                                | **Required.** `postgres://user:pass@host:5432/db?sslmode=disable`. |
 | `REDIS_URL`             | `redis://localhost:6379/0`                       | Used by the rate limiter.                         |
@@ -122,7 +122,13 @@ missing.
 | `SESSION_SAMESITE`      | `lax`                                            | `lax`, `strict` or `none`. `none` requires `APP_ENV=production`. |
 | `ALLOWED_ORIGINS`       | `http://localhost:5173`                          | Comma-separated CSRF/CORS allowlist. **Required** when `APP_ENV=production`. |
 | `PAYMENT_PROVIDER`      | `sandbox`                                        | `sandbox` or `sumopod`.                           |
-| `PAYMENT_WEBHOOK_SECRET`| `dev-secret-change-me`                           | HMAC secret. **Required** and non-default when `APP_ENV=production`. |
+| `PAYMENT_WEBHOOK_SECRET`| `dev-secret-change-me`                           | Sandbox HMAC secret. **Required** and non-default in production when `PAYMENT_PROVIDER=sandbox`. |
+| `SUMOPOD_PAYMENT_API_KEY` | —                                              | **Required** for `sumopod`. Sent as `X-Api-Key`.  |
+| `SUMOPOD_PAYMENT_BASE_URL` | `https://api-pay-sandbox.sumopod.com`         | Must be absolute `http` or `https`. Live host is `https://api-pay.sumopod.com`. |
+| `SUMOPOD_PAYMENT_WEBHOOK_SECRET` | —                                       | `whsec_...` signing secret for Svix verification. |
+| `SUMOPOD_PAYMENT_WEBHOOK_TOKEN` | —                                         | `whtok_...` token for `X-Webhook-Token` verification. |
+| `SUMOPOD_PAYMENT_SUCCESS_URL` | —                                            | Optional per-payment `success_return_url`.        |
+| `SUMOPOD_PAYMENT_CANCEL_URL` | —                                             | Optional per-payment `cancel_return_url`.         |
 | `PUBLIC_BASE_URL`       | `RENDER_EXTERNAL_URL` when present               | Public origin used to derive the two URLs below.   |
 | `SANDBOX_BASE_URL`      | `PUBLIC_BASE_URL` plus `/sandbox`                | Base for generated sandbox payment URLs.          |
 | `WEBHOOK_TARGET`        | `PUBLIC_BASE_URL` plus `/api/v1/webhooks/payments` | Where the sandbox page posts its callback.      |
@@ -235,6 +241,11 @@ curl -s -b jar.txt -X PATCH "$BASE/api/v1/users/<uuid>" \
 
 `POST /api/v1/webhooks/payments`
 
+Each provider verifies and normalises its own callback before the service applies
+it. Signature failures return `401` and nothing is processed.
+
+**Sandbox**
+
 Body:
 
 ```json
@@ -253,10 +264,31 @@ Signature header:
 X-Sumoslop-Signature: t=<unix seconds>,v1=<hex hmac-sha256(secret, "<t>.<raw body>")>
 ```
 
-- Tolerance is 5 minutes either way, so a captured request cannot be replayed
-  later.
-- Comparison is constant-time.
-- Any failure returns `401` and nothing is processed.
+Tolerance is 5 minutes either way and comparison is constant-time.
+
+**Sumopod**
+
+Set the Sumopod webhook URL to `https://<api-host>/api/v1/webhooks/payments`.
+The payload may be flat or wrapped in `data`. `order_id` is the top-up UUID sent
+when the payment was created and resolves to `provider_ref`. Fields used are
+`order_id`, `amount`, `status`, `paid_at`, and `created_at`. The event id comes
+from `svix-id`, then payload `event_id` or `id`, then a SHA-256 hash of the raw
+body for token-only deliveries. Status values `completed`, `paid`,
+`success`, and `payment.completed` map to `paid`; `payment.failed` maps to
+`failed`; `payment.expired` maps to `expired`. A bare status and a type field are
+both accepted.
+
+Verification accepts either configured mechanism:
+
+- Svix: `svix-id`, `svix-timestamp`, and `svix-signature` checked against
+  `SUMOPOD_PAYMENT_WEBHOOK_SECRET` (`whsec_...`, HMAC-SHA256 over
+  `<id>.<timestamp>.<raw body>`, five-minute tolerance, multiple `v1` signatures
+  allowed).
+- Token: `X-Webhook-Token` compared constant-time with
+  `SUMOPOD_PAYMENT_WEBHOOK_TOKEN` (`whtok_...`).
+
+At least one credential is required when `PAYMENT_PROVIDER=sumopod`. If both are
+set, either valid credential is accepted.
 
 Processing rules, in one transaction:
 
@@ -265,10 +297,13 @@ Processing rules, in one transaction:
 2. Lock the pending top-up by `provider_ref`. Unknown ref → `404`.
 3. If the top-up is no longer `pending`, mark the event processed and return
    `200`. Provider retries after a successful payment are therefore harmless.
-4. Amount mismatch → mark the top-up `failed`, write a `payment.webhook_rejected`
-   audit entry, commit, then answer `409`.
-5. Otherwise mark the top-up `paid`, credit the wallet, write a ledger entry and a
-   `payment.webhook_received` audit entry, and commit.
+4. `status=paid`: amount mismatch → mark the top-up `failed`, write a
+   `payment.webhook_rejected` audit entry, commit, then answer `409`.
+5. `status=paid`: mark the top-up `paid`, credit the wallet, write a ledger entry
+   and a `payment.webhook_received` audit entry, and commit.
+6. `status=failed` or `status=expired`: mark the top-up `failed` or `expired`
+   without crediting, write a `payment.webhook_received` audit entry, and commit.
+7. Unknown status → `400`, transaction rolled back.
 
 Because the event row and the wallet credit commit together, a crash cannot leave
 a credited balance without a recorded event, and a redelivery cannot credit twice.
@@ -286,19 +321,32 @@ payment page:
   button.
 - The pay button posts back to `/api/v1/webhooks/payments` with a correctly signed
   event, so the sandbox exercises the exact same webhook path as production.
-- The payment URL is rebuilt from `provider_ref` on every read, so it survives a
-  restart and never needs to be stored.
+- The payment URL is stored on the top-up row. For rows created before the
+  migration, it is rebuilt from `provider_ref` as a fallback.
 
-`PAYMENT_PROVIDER=sumopod` selects the Sumopod adapter. See the gap below.
+`PAYMENT_PROVIDER=sumopod` selects the Sumopod Managed Payment adapter:
+
+- `POST /api/v1/topups` calls
+  `POST {SUMOPOD_PAYMENT_BASE_URL}/api/v1/payments` with `X-Api-Key`, an
+  `order_id` equal to the top-up UUID, `amount`, `currency: IDR`,
+  `payment_method_type_code: QRIS`, and optional return URLs. The returned
+  `payment_link_url` becomes `payment_url` and the top-up UUID becomes
+  `provider_ref`.
+- Provider failures roll back the pending top-up transaction, so no orphan row is
+  left. The API key and provider response body are never logged.
+- Switch from sandbox to live by changing the base URL to
+  `https://api-pay.sumopod.com` and using the live API key, signing secret, and
+  webhook token from the Sumopod dashboard. Sandbox and live credentials are
+  separate.
 
 ## Known gaps
 
-- **Sumopod adapter is a stub.** The real Sumopod payment API (auth, create
-  transaction, signature scheme, payload field names) was not available while
-  this was built, so the adapter implements the same `payment.Provider` interface
-  and is documented rather than guessed. Everything behind the interface — the
-  top-up lifecycle, idempotency, ledger, audit — is provider-agnostic and already
-  tested against the sandbox.
+- **Sumopod live sandbox not exercised.** The adapter is covered by unit tests
+  against a fake HTTP server and an integration test that creates a top-up and
+  delivers a Svix-signed `payment.completed` webhook through the real handler.
+  No Sumopod API key was available, so a payment against the hosted Sumopod
+  sandbox and live host has not been run yet. Merchant wallet, withdrawals, and
+  fee reporting are out of scope.
 - No refunds or withdrawals yet. The ledger `kind` enum already reserves
   `refund` and `adjustment`.
 - `adminUser.phone` is always empty; the users table has no phone column yet.

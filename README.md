@@ -2,7 +2,7 @@
 
 A fullstack recreation of the Sumopod cloud console, built as an internship technical assessment. The React console covers the template's product surface; the Go API implements the rules that matter: sessions, wallet, signed top-ups, catalogue, admin controls and audit logs. Auth and money never depend on browser state.
 
-**Scope:** the P0 flows run end to end against PostgreSQL and Valkey. Kanban, chat, AI chat, forms and element galleries are carried over as local demos with no backend. The real Sumopod payment provider is unavailable, so its adapter is a documented stub and the sandbox exercises the same signed webhook path.
+**Scope:** the P0 flows run end to end against PostgreSQL and Valkey. Kanban, chat, AI chat, forms and element galleries are carried over as local demos with no backend. The local sandbox payment provider is the default. The Sumopod Managed Payment adapter is implemented and tested against a fake Sumopod server; it has not run against hosted Sumopod yet because no API key was available.
 
 ## Contents
 
@@ -192,10 +192,10 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 - CSRF relies on an `Origin` allowlist plus the cookie's `SameSite` policy. A missing `Origin` means a non-browser client and is allowed; a present unknown origin gets `403`. Listed origins receive CORS headers on reads and an explicit answer to preflights, so a console on another host can call the API without weakening the mutation check.
 - Another user's resource returns `404`, never `403`, so existence cannot be probed.
 - Only a signed webhook credits a balance. Processing is idempotent per event id and happens in one transaction with the ledger write.
-- The webhook signature is HMAC-SHA256 over `<timestamp>.<raw body>` with a five-minute window and constant-time comparison. The raw body is read before verification, so the verified bytes are the parsed bytes.
+- Webhook verification belongs to the provider. Sandbox uses HMAC-SHA256 over `<timestamp>.<raw body>`; Sumopod uses Svix signatures over `<id>.<timestamp>.<raw body>` or a constant-time `X-Webhook-Token` comparison. Both use a five-minute timestamp window. The raw body is read before verification, so the verified bytes are the parsed bytes.
 - Registration is limited to 3 requests per minute per IP and login to 5 per minute per IP and email, via Valkey. When the TCP peer is a loopback or private address, the client IP is read from the last `X-Forwarded-For` entry, so a platform proxy does not collapse every caller into one bucket.
 - Audit entries cover login failures, password changes, role changes, suspensions, top-up payments and rejected webhooks.
-- Production startup fails fast if the default webhook secret is still configured.
+- Production startup fails fast if the default sandbox webhook secret is still configured, or if Sumopod is selected without an API key and webhook credential.
 
 ## Feature coverage
 
@@ -203,7 +203,7 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 | ---- | ------ | ----- |
 | Authentication and sessions | Implemented | Register, login, logout, session boot, password change |
 | Dashboard overview | Implemented | Real aggregates from the summary and ledger endpoints |
-| Wallet and top-ups | Implemented | Balance, ledger, sandbox payment, signed webhook |
+| Wallet and top-ups | Implemented | Balance, ledger, sandbox and Sumopod providers, signed webhooks, failed and expired statuses |
 | Catalogue | Implemented | Authenticated list and filter; writes restricted to admins |
 | Admin users | Implemented | Role and status changes with self and last-admin guards |
 | Settings and profile | Implemented | Profile and password forms backed by `/me` |
@@ -212,7 +212,7 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 
 ## Known gaps
 
-- The Sumopod payment adapter is a stub. The provider API was unavailable, so the interface is defined and documented rather than guessed. The sandbox provider runs through the same webhook path, including signature verification and replay handling. See [`docs/api.md#known-gaps`](docs/api.md#known-gaps).
+- The Sumopod payment adapter is verified against a local fake provider server, not the hosted Sumopod sandbox or live mode. Creating a payment, Svix and token verification, and the three webhook statuses are covered by tests, but a real Sumopod API key has not been exercised yet. See [`docs/api.md#known-gaps`](docs/api.md#known-gaps).
 - No refunds, withdrawals or real subscription plans. `plan` is fixed to `free` and `organization` is a synthetic personal organization.
 - `adminUser.phone` is always empty; there is no phone column yet.
 - Single tenant: no organization membership, invitations or roles below `admin`.

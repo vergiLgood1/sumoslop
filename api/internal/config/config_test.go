@@ -133,6 +133,77 @@ func TestLoadUsesPlatformPort(t *testing.T) {
 	}
 }
 
+func TestLoadSumopodDefaults(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("SUMOPOD_PAYMENT_BASE_URL", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SumopodBaseURL != "https://api-pay-sandbox.sumopod.com" {
+		t.Fatalf("base url = %q", cfg.SumopodBaseURL)
+	}
+}
+
+func TestLoadRejectsUnknownPaymentProvider(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PAYMENT_PROVIDER", "midtrans")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error for unknown payment provider")
+	}
+}
+
+func TestLoadSumopodRequiresAPIKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", "")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "whtok_abc")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error without API key")
+	}
+}
+
+func TestLoadSumopodRequiresWebhookCredential(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", "key")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_SECRET", "")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error without webhook credential")
+	}
+}
+
+func TestLoadSumopodAcceptsProductionWithoutSandboxSecret(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("ALLOWED_ORIGINS", "https://app.example.com")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("PAYMENT_WEBHOOK_SECRET", "")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", "key")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "whtok_abc")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PaymentProvider != "sumopod" || cfg.SumopodWebhookToken != "whtok_abc" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+}
+
+func TestLoadRejectsInvalidSumopodBaseURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PAYMENT_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_PAYMENT_API_KEY", "key")
+	t.Setenv("SUMOPOD_PAYMENT_WEBHOOK_TOKEN", "whtok_abc")
+	for _, raw := range []string{"pay.sumopod.com", "ftp://pay.sumopod.com", "://bad"} {
+		t.Setenv("SUMOPOD_PAYMENT_BASE_URL", raw)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected error for base url %q", raw)
+		}
+	}
+}
+
 func TestLoadRejectsHalfBootstrap(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "admin@example.com")
