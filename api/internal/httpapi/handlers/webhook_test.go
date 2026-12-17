@@ -9,24 +9,26 @@ import (
 	"time"
 
 	"sumoslop/api/internal/httpapi/handlers"
+	"sumoslop/api/internal/httpx"
 	"sumoslop/api/internal/payment"
 )
 
 type fakeWebhook struct {
 	replayed bool
 	called   bool
+	err      error
 }
 
 func (f *fakeWebhook) HandleWebhook(ctx context.Context, ev payment.Event) (bool, error) {
 	f.called = true
-	return f.replayed, nil
+	return f.replayed, f.err
 }
 
 func newWebhookServer(t *testing.T) (*fakeWebhook, payment.Signature, http.Handler) {
 	t.Helper()
 	fake := &fakeWebhook{}
 	sig := payment.Signature{Secret: "secret"}
-	h := handlers.NewWebhook(fake, payment.NewSandbox("http://localhost:8080/sandbox", sig), sig)
+	h := handlers.NewWebhook(fake, payment.NewSandbox("http://localhost:8080/sandbox", sig))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/webhooks/payments", h.Payments)
@@ -79,6 +81,20 @@ func TestWebhookMissingSignatureIs401(t *testing.T) {
 	srv.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/webhooks/payments", strings.NewReader(webhookBody)))
 	if rec.Code != 401 {
 		t.Fatalf("code=%d", rec.Code)
+	}
+}
+
+func TestWebhookMapsDomainErrors(t *testing.T) {
+	fake := &fakeWebhook{err: httpx.NotFound()}
+	provider := payment.NewSandbox("http://localhost:8080/sandbox", payment.Signature{Secret: "secret"})
+	h := handlers.NewWebhook(fake, provider)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/webhooks/payments", h.Payments)
+	req := signedRequest(webhookBody, payment.Signature{Secret: "secret"})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
 	}
 }
 

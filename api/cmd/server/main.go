@@ -73,7 +73,7 @@ func main() {
 		Wallet:         handlers.NewWallet(walletSvc),
 		Payment:        handlers.NewPayment(paymentSvc),
 		Sandbox:        payment.NewSandboxPage(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}, cfg.WebhookTarget),
-		Webhook:        handlers.NewWebhook(paymentSvc, paymentProvider, payment.Signature{Secret: cfg.WebhookSecret}),
+		Webhook:        handlers.NewWebhook(paymentSvc, paymentProvider),
 		Product:        handlers.NewProduct(productSvc),
 		Dashboard:      handlers.NewDashboard(dashboardSvc),
 		Users:          handlers.NewUsers(userSvc),

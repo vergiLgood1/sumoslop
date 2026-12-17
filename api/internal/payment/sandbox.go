@@ -45,6 +45,11 @@ type sandboxEventPayload struct {
 	OccurredAt  time.Time `json:"occurred_at"`
 }
 
+// VerifyWebhook checks the sandbox HMAC signature header.
+func (s *Sandbox) VerifyWebhook(r *http.Request, body []byte) error {
+	return s.sig.Verify(r.Header.Get("X-Sumoslop-Signature"), body, time.Now())
+}
+
 // ParseWebhook decodes a sandbox callback into a normalised event.
 func (s *Sandbox) ParseWebhook(r *http.Request) (Event, error) {
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))

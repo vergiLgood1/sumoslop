@@ -36,6 +36,7 @@ type Event struct {
 // Provider is the seam between the domain and a payment gateway.
 type Provider interface {
 	CreateTopup(ctx context.Context, in CreateTopupInput) (TopupResult, error)
+	VerifyWebhook(r *http.Request, body []byte) error
 	ParseWebhook(r *http.Request) (Event, error)
 	Name() string
 }

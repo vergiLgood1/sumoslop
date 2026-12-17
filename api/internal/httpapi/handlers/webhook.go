@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"sumoslop/api/internal/httpx"
 	"sumoslop/api/internal/payment"
@@ -22,13 +21,11 @@ type WebhookService interface {
 type Webhook struct {
 	svc      WebhookService
 	provider payment.Provider
-	sig      payment.Signature
-	now      func() time.Time
 }
 
 // NewWebhook builds the webhook handler.
-func NewWebhook(svc WebhookService, provider payment.Provider, sig payment.Signature) *Webhook {
-	return &Webhook{svc: svc, provider: provider, sig: sig, now: time.Now}
+func NewWebhook(svc WebhookService, provider payment.Provider) *Webhook {
+	return &Webhook{svc: svc, provider: provider}
 }
 
 // Payments handles POST /api/v1/webhooks/payments.
@@ -39,12 +36,12 @@ func (h *Webhook) Payments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.sig.Verify(r.Header.Get("X-Sumoslop-Signature"), raw, h.now()); err != nil {
+	if err := h.provider.VerifyWebhook(r, raw); err != nil {
 		if errors.Is(err, payment.ErrBadSignature) {
 			httpx.Fail(w, http.StatusUnauthorized, "signature tidak valid", nil)
 			return
 		}
-		httpx.WriteError(w, err)
+		httpx.WriteError(w, httpx.BadRequest("signature tidak valid"))
 		return
 	}
 
@@ -57,6 +54,11 @@ func (h *Webhook) Payments(w http.ResponseWriter, r *http.Request) {
 
 	replayed, err := h.svc.HandleWebhook(r.Context(), ev)
 	if err != nil {
+		var apiErr *httpx.Error
+		if errors.As(err, &apiErr) {
+			httpx.WriteError(w, err)
+			return
+		}
 		slog.Error("webhook rejected", "event_id", ev.ID, "err", err)
 		httpx.Fail(w, http.StatusInternalServerError, "webhook gagal diproses", nil)
 		return
