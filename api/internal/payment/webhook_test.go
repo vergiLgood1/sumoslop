@@ -191,4 +191,38 @@ func TestConcurrentDuplicateWebhookCreditsOnce(t *testing.T) {
 	}
 }
 
+func TestWebhookFailedAndExpiredDoNotCredit(t *testing.T) {
+	pool, svc, _, userID := newPaymentFixture(t)
+	ctx := context.Background()
+	for _, tc := range []struct{ event, want string }{
+		{"evt_failed", "failed"}, {"evt_expired", "expired"},
+	} {
+		topup, err := svc.CreateTopup(ctx, userID, 50000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replayed, err := svc.HandleWebhook(ctx, payment.Event{
+			ID: tc.event, ProviderRef: topup.ProviderRef, Amount: 50000,
+			Status: tc.want, OccurredAt: time.Now(),
+		})
+		if err != nil || replayed {
+			t.Fatalf("status=%s replayed=%v err=%v", tc.want, replayed, err)
+		}
+		var status string
+		if err := pool.QueryRow(ctx, `SELECT status FROM topups WHERE id = $1`, topup.ID).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		if status != tc.want {
+			t.Fatalf("got %q want %q", status, tc.want)
+		}
+	}
+	var balance int64
+	if err := pool.QueryRow(ctx, `SELECT balance FROM wallets WHERE user_id = $1`, userID).Scan(&balance); err != nil {
+		t.Fatal(err)
+	}
+	if balance != 0 {
+		t.Fatalf("balance=%d", balance)
+	}
+}
+
 var _ = http.StatusOK

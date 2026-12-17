@@ -50,48 +50,74 @@ func (s *Service) HandleWebhook(ctx context.Context, ev Event) (bool, error) {
 			return store.MarkPaymentEventProcessed(ctx, tx, eventRowID)
 		}
 
-		if ev.Amount != topup.Amount {
-			if err := store.MarkTopupFailed(ctx, tx, topup.ID); err != nil {
+		switch ev.Status {
+		case "paid":
+			if ev.Amount != topup.Amount {
+				if err := store.MarkTopupFailed(ctx, tx, topup.ID); err != nil {
+					return err
+				}
+				if err := store.InsertAudit(ctx, tx, store.AuditEntry{
+					ActorID: &topup.UserID,
+					Action:  "payment.webhook_rejected",
+					Target:  topup.ID.String(),
+					Meta: map[string]any{
+						"event_id": ev.ID, "expected": topup.Amount, "received": ev.Amount,
+					},
+				}); err != nil {
+					return err
+				}
+				if err := store.MarkPaymentEventProcessed(ctx, tx, eventRowID); err != nil {
+					return err
+				}
+				outcomeErr = httpx.Conflict("nominal pembayaran tidak sesuai")
+				return nil
+			}
+
+			paidAt := s.now().UTC()
+			if err := store.MarkTopupPaid(ctx, tx, topup.ID, paidAt); err != nil {
+				return err
+			}
+			if err := store.CreditWallet(ctx, tx, topup.UserID, topup.Amount, "topup", strPtr("topup"), strPtr(topup.ID.String())); err != nil {
 				return err
 			}
 			if err := store.InsertAudit(ctx, tx, store.AuditEntry{
 				ActorID: &topup.UserID,
-				Action:  "payment.webhook_rejected",
+				Action:  "payment.webhook_received",
 				Target:  topup.ID.String(),
-				Meta: map[string]any{
-					"event_id": ev.ID, "expected": topup.Amount, "received": ev.Amount,
-				},
+				Meta:    map[string]any{"event_id": ev.ID, "amount": topup.Amount},
 			}); err != nil {
 				return err
 			}
 			if err := store.MarkPaymentEventProcessed(ctx, tx, eventRowID); err != nil {
 				return err
 			}
-			outcomeErr = httpx.Conflict("nominal pembayaran tidak sesuai")
+
+			slog.Info("topup paid", "topup_id", topup.ID.String(), "amount", topup.Amount)
 			return nil
-		}
 
-		paidAt := s.now().UTC()
-		if err := store.MarkTopupPaid(ctx, tx, topup.ID, paidAt); err != nil {
-			return err
-		}
-		if err := store.CreditWallet(ctx, tx, topup.UserID, topup.Amount, "topup", strPtr("topup"), strPtr(topup.ID.String())); err != nil {
-			return err
-		}
-		if err := store.InsertAudit(ctx, tx, store.AuditEntry{
-			ActorID: &topup.UserID,
-			Action:  "payment.webhook_received",
-			Target:  topup.ID.String(),
-			Meta:    map[string]any{"event_id": ev.ID, "amount": topup.Amount},
-		}); err != nil {
-			return err
-		}
-		if err := store.MarkPaymentEventProcessed(ctx, tx, eventRowID); err != nil {
-			return err
-		}
+		case "failed", "expired":
+			if ev.Status == "failed" {
+				if err := store.MarkTopupFailed(ctx, tx, topup.ID); err != nil {
+					return err
+				}
+			} else {
+				if err := store.MarkTopupExpired(ctx, tx, topup.ID); err != nil {
+					return err
+				}
+			}
+			if err := store.InsertAudit(ctx, tx, store.AuditEntry{
+				ActorID: &topup.UserID,
+				Action:  "payment.webhook_received",
+				Target:  topup.ID.String(),
+				Meta:    map[string]any{"event_id": ev.ID, "status": ev.Status},
+			}); err != nil {
+				return err
+			}
+			return store.MarkPaymentEventProcessed(ctx, tx, eventRowID)
 
-		slog.Info("topup paid", "topup_id", topup.ID.String(), "amount", topup.Amount)
-		return nil
+		default:
+			return httpx.BadRequest("status pembayaran tidak dikenal")
+		}
 	})
 	if err != nil {
 		return false, err
