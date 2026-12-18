@@ -23,11 +23,11 @@ const (
 	CodeIdempotencyReused    = "idempotency_key_reused"
 	CodeModelNotFound        = "model_not_found"
 
-	FailureUpstream             = "upstream_error"
-	FailureInvalidUsage         = "invalid_usage"
-	FailureContextLength        = "context_length_exceeded"
-	FailureHoldExpired          = "hold_expired"
-	FailureInsufficientBalance  = "insufficient_balance"
+	FailureUpstream            = "upstream_error"
+	FailureInvalidUsage        = "invalid_usage"
+	FailureContextLength       = "context_length_exceeded"
+	FailureHoldExpired         = "hold_expired"
+	FailureInsufficientBalance = "insufficient_balance"
 )
 
 var (

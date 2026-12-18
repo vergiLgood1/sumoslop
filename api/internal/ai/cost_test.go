@@ -33,10 +33,10 @@ func TestUsageCostMatchesSpecExample(t *testing.T) {
 
 func TestReserveCostUsesModelOutputLimitWhenMaxTokensAbsent(t *testing.T) {
 	m := Model{
-		ContextWindow:     1000,
-		MaxOutputTokens:   100,
-		InputPricePer1M:   1000000,
-		OutputPricePer1M:  1000000,
+		ContextWindow:    1000,
+		MaxOutputTokens:  100,
+		InputPricePer1M:  1000000,
+		OutputPricePer1M: 1000000,
 	}
 	got := ReserveCost(m, nil)
 	if got != 1100 {
