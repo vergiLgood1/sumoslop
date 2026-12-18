@@ -62,30 +62,30 @@ web/src/
 - Produces config fields: `AIProvider string`, `SumopodAIAPIKey string`, `SumopodAIBaseURL string`, `AIRateLimitPerMinute int`.
 - Produces tables `ai_models`, `ai_api_keys`, `ai_usage` exactly as spec section 4, plus three seeded models.
 
-- [ ] **Step 1: Write failing config tests**
+- [x] **Step 1: Write failing config tests**
 
 In `api/internal/config/config_test.go` add table cases covering: default `AIProvider=fake`, default base URL `https://ai.sumopod.com/v1` trimmed, invalid provider rejected, `sumopod` without `SUMOPOD_AI_API_KEY` rejected, `sumopod` production with `http://` base rejected, `AI_RATE_LIMIT_PER_MINUTE=-1` rejected, `0` accepted, non-integer rejected. Use existing env test helper pattern.
 
-- [ ] **Step 2: Run config tests to verify failure**
+- [x] **Step 2: Run config tests to verify failure**
 
 Run: `cd api && go test ./internal/config -v`
 Expected: FAIL on missing fields/validation.
 
-- [ ] **Step 3: Add migration files**
+- [x] **Step 3: Add migration files**
 
 `000004_ai_marketplace.up.sql` creates the three tables with checks from spec section 4, indexes `(user_id, created_at DESC)`, `ai_usage_pending_idx`, unique `ai_usage_idempotency_idx`, and inserts the three seed rows with `ON CONFLICT (id) DO NOTHING`.
 
 `000004_ai_marketplace.down.sql` drops in order: `ai_usage`, `ai_api_keys`, `ai_models`.
 
-- [ ] **Step 4: Implement config and env**
+- [x] **Step 4: Implement config and env**
 
 Add `AIProvider` via `env("AI_PROVIDER", "fake")`. Validate just like `PAYMENT_PROVIDER`: provider is `fake` or `sumopod`; when `sumopod`, trim key required, parse `SUMOPOD_AI_BASE_URL` default `https://ai.sumopod.com/v1` (trim trailing `/`), require HTTPS in production. Parse `AI_RATE_LIMIT_PER_MINUTE` default `60` with `strconv.Atoi`, reject negative/non-integer. Add all four vars to `api/.env.example` and set `AI_PROVIDER=fake` in `render.yaml`.
 
-- [ ] **Step 5: Update storetest reset**
+- [x] **Step 5: Update storetest reset**
 
 Append `ai_usage, ai_api_keys, ai_models` to `Reset` TRUNCATE list. Reseed models where integration tests depend on them? Tests run migrations once; truncate empties them. Add helper `storetest.SeedAIModels(t, pool)` or re-run seed SQL in reset. Simpler: `Reset` truncates `ai_usage, ai_api_keys` only and uses `DELETE FROM ai_models` then re-inserts seed rows; or tests insert fixture models explicitly. Choose explicit fixture helper in `ai` integration tests; leave reset truncating all three.
 
-- [ ] **Step 6: Run tests and commit**
+- [x] **Step 6: Run tests and commit**
 
 Run: `cd api && go test ./internal/config -v`
 Commit: `feat(ai): add marketplace schema and AI provider config`
@@ -103,22 +103,22 @@ Commit: `feat(ai): add marketplace schema and AI provider config`
 - Produces `ai.Cost(tokens int64, pricePer1M int64) int64`: `(tokens*pricePer1M + 999999) / 1000000`.
 - Produces `ai.ChatInput` and validation errors classified with `httpx.Validation`.
 
-- [ ] **Step 1: Write failing unit tests**
+- [x] **Step 1: Write failing unit tests**
 
 `cost_test.go`: zero tokens = 0; 1 token at 2000 = 1 (ceil); 1000 input + 500 output on gpt-4o-mini = 6; negative/overflow guard returns validation or clamps. `validate_test.go`: valid request; missing model; zero messages; >100 messages; empty content; unsupported role; non-string content; `max_tokens` 0 or > model max; temperature outside 0..2; top_p outside 0..1; `stream: true` produces code `unsupported_parameter`; `stream: false` accepted. Also test API key name trim/length.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd api && go test ./internal/ai -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement types and pure helpers**
+- [x] **Step 3: Implement types and pure helpers**
 
 Define public structs with JSON tags for console/OpenAI shapes, `Model`, `APIKey`, `Usage`, `ChatMessage`, `ChatInput`, `ChatResult`, `Provider` interface and sentinel errors `ErrUpstream`, `ErrContextLength`, `ErrInsufficientBalance`, `ErrIdempotencyReused`, `ErrModelNotFound`, `ErrKeyRevoked`.
 
 Implement `Cost`, `UsageCost(model, promptTokens, completionTokens)`, `ReserveCost(model, maxTokens *int)`, validation returning `*httpx.Error` (`KindValidation` for playground, gateway maps fields to 400 codes), and key naming validation.
 
-- [ ] **Step 4: Implement catalog store**
+- [x] **Step 4: Implement catalog store**
 
 In `store.go` add methods on `*Service`/store helpers using `store.DBTX`:
 - `ListActiveModels(ctx)` ordered by `id`.
@@ -126,7 +126,7 @@ In `store.go` add methods on `*Service`/store helpers using `store.DBTX`:
 
 Define store SQL in same package using `github.com/jackc/pgx/v5`; timestamps scanned UTC via existing pool config. Also add `ListAPIKeys`, `CreateAPIKey`, `RotateAPIKey`, `RevokeAPIKey`, `GetActiveKeyByHash`, `ListUsage`, `InsertUsage`, etc. in later tasks.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 Run: `cd api && go test ./internal/ai -v`
 Commit: `feat(ai): add domain types, pricing, validation, and model catalog`
@@ -144,20 +144,20 @@ Commit: `feat(ai): add domain types, pricing, validation, and model catalog`
 - Produces `CreateKey(ctx, userID, name) (APIKeyWithRaw, error)`, `ListKeys(ctx, userID) ([]APIKey, error)`, `RotateKey(ctx, userID, keyID) (APIKeyWithRaw, error)`, `RevokeKey(ctx, userID, keyID) (APIKey, error)`, `AuthenticateKey(ctx, raw) (APIKey, error)`.
 - Audit actions: `ai_key.created`, `ai_key.rotated`, `ai_key.revoked`, target key UUID, never raw.
 
-- [ ] **Step 1: Write failing unit/integration tests**
+- [x] **Step 1: Write failing unit/integration tests**
 
 Unit: raw prefix/length/entropy shape, hint masks middle, SHA-256 matches. Integration: create/list hides raw; rotate changes hint/hash and old hash no longer authenticates; rotate revoked -> `409`; revoke idempotent and returns status `revoked`; another user's key -> `404`; revoked key auth -> 401; suspended user auth -> 401; audit rows exist without raw key substring.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd api && docker compose up -d postgres valkey --wait && make migrate-up && go test -tags=integration ./internal/ai -run 'TestKey' -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement key lifecycle**
+- [x] **Step 3: Implement key lifecycle**
 
 Use `store.Pool.InTx` where mutation and audit must be atomic. Ownership predicates include `user_id = $1`; missing/foreign key returns `ErrNotFound` -> 404. Revoke sets `revoked_at = COALESCE(revoked_at, now())` and updates `updated_at`. Rotate only when `revoked_at IS NULL`; otherwise `ErrKeyRevoked`. Authenticate does SHA-256 lookup joined to users with `suspended_at IS NULL` and `revoked_at IS NULL`, updates `last_used_at = now()` best-effort (or on reservation as spec says; keep auth read-only and set on reserve).
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run full AI package integration tests.
 Commit: `feat(ai): add scoped API key lifecycle and audit events`
@@ -177,24 +177,24 @@ Commit: `feat(ai): add scoped API key lifecycle and audit events`
 - Produces `AvailableBalance(ctx, userID) (int64, string, error)` = balance minus active pending holds.
 - Produces `RunSweeper(ctx, interval)` marking pending older than 5m failed/`hold_expired`.
 
-- [ ] **Step 1: Write failing integration tests**
+- [x] **Step 1: Write failing integration tests**
 
 Cover: insufficient balance leaves no usage row and returns `ErrInsufficientBalance`; concurrent reserves cannot overdraw; successful settle debits once, writes one ledger entry `kind='usage'`, `ref_type='ai_usage'`, `ref_id=usage.ID`, marks succeeded; zero cost writes no ledger; failure releases hold without ledger; expired pending hold excluded from available balance and lazily marked `hold_expired`; settle token above model bounds fails `invalid_usage` with no debit; duplicate settle is safe (no double debit); idempotency replay maps conflict and leaves first row; sweeper marks old pending failed; available balance query matches in `ai_usage` and wallet.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd api && go test -tags=integration ./internal/ai -run 'TestBilling|TestSweeper' -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement billing transactions**
+- [x] **Step 3: Implement billing transactions**
 
 Follow spec 5.1–5.5. Never call `store.CreditWallet` for reserve (no ledger). For settle, update wallet balance and insert ledger in same tx. Use `now()` from database for expiry checks (`created_at <= now() - interval '5 minutes'`). Guard string failure codes against fixed set.
 
-- [ ] **Step 4: Implement sweeper**
+- [x] **Step 4: Implement sweeper**
 
 `func (s *Service) SweepExpired(ctx) (int64, error)` executes idempotent UPDATE across all users. `StartSweeper(ctx, *slog.Logger, interval)` runs once then ticker; stop on ctx cancel. Test with fake clock/SQL threshold by inserting old row.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 Commit: `feat(ai): add wallet holds, settlement, and expiry sweeper`
 
@@ -211,24 +211,24 @@ Commit: `feat(ai): add wallet holds, settlement, and expiry sweeper`
 - Produces `NewFakeProvider()` and `NewSumopodProvider(SumopodConfig{APIKey, BaseURL string, Client *http.Client})`.
 - `SumopodConfig.Client` nil defaults to `&http.Client{Timeout: 60*time.Second}`.
 
-- [ ] **Step 1: Write failing fake tests**
+- [x] **Step 1: Write failing fake tests**
 
 Assert deterministic reply derived from last user message; token counts deterministic word-based; `MaxTokens` truncates reply and completion tokens; prompt tokens above model `ContextWindow` returns `ErrContextLength`; no network. Keep fake reply Indonesian or neutral.
 
-- [ ] **Step 2: Write failing Sumopod tests with `httptest.Server`**
+- [x] **Step 2: Write failing Sumopod tests with `httptest.Server`**
 
 Assert: path `/v1/chat/completions`; `Authorization: Bearer key`; body has upstream model, messages, optional `max_tokens`, `temperature`, `top_p`; no extra fields; valid 2xx JSON yields content/finish/usage; non-2xx -> `ErrUpstream`; HTTP 400 with `error.code=context_length_exceeded` -> `ErrContextLength`; timeout -> `ErrUpstream`; malformed JSON -> `ErrUpstream`; missing choice/content/usage or negative usage -> `ErrUpstream`; no key/body leak in error text.
 
-- [ ] **Step 3: Run tests to verify failure**
+- [x] **Step 3: Run tests to verify failure**
 
 Run: `cd api && go test ./internal/ai -run 'TestFake|TestSumopod' -v`
 Expected: FAIL compile.
 
-- [ ] **Step 4: Implement providers**
+- [x] **Step 4: Implement providers**
 
 Fake: count prompt words from concatenated messages, completion words from reply; respect max tokens by word truncation. Sumopod: build request with `json.Marshal`, set headers, limit response read to 1 MiB, decode strict enough to validate. Never log request/response bodies. Wrap all errors with `%w` sentinel but generic text.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 Commit: `feat(ai): add fake and Sumopod upstream providers`
 
@@ -246,20 +246,20 @@ Commit: `feat(ai): add fake and Sumopod upstream providers`
 - Produces `PlaygroundChat(ctx, userID, ChatInput)` and `GatewayChat(ctx, key, ChatInput, idempotencyKey)` wrappers.
 - Produces `ChatResult` with completion content, finish reason, usage tokens, `Cost int64`, `UsageID uuid.UUID`.
 
-- [ ] **Step 1: Write failing integration tests**
+- [x] **Step 1: Write failing integration tests**
 
 Use fake provider. Cases: success reserves then settles, debits wallet, writes usage succeeded; insufficient balance returns `ErrInsufficientBalance` before provider call; provider error settles failed and no debit; context-length error returns `ErrContextLength` and no debit; idempotency replay returns `ErrIdempotencyReused` and provider call count stays one; canceled request context still settles usage after provider success (provider returns after cancel); response model id is public id; no prompt/completion stored (query columns only); playground channel has nil API key and `api` channel records key ID.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd api && go test -tags=integration ./internal/ai -run 'TestChat' -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement orchestration**
+- [x] **Step 3: Implement orchestration**
 
 Sequence: load active model -> validate input -> compute reserve -> `Reserve` -> call provider with `context.WithTimeout(ctx, 60s)` using upstream model -> on success validate returned tokens against model bounds -> call `Settle` with `context.WithoutCancel` + 10s timeout -> return. On provider/validation failure call `Fail` with same fresh context. Never call settle if reserve failed. Do not store prompt/completion. Map errors to sentinels; preserve `ErrContextLength` and `ErrInsufficientBalance`.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Commit: `feat(ai): orchestrate chat requests with billing and idempotency`
 
@@ -276,20 +276,20 @@ Commit: `feat(ai): orchestrate chat requests with billing and idempotency`
 - Handler service interface mirrors `ai.Service` methods and returns domain structs.
 - Wire JSON exactly spec section 7, `snake_case`, envelope via `httpx.OK`/`Created`/`List`.
 
-- [ ] **Step 1: Write failing handler tests**
+- [x] **Step 1: Write failing handler tests**
 
 Use fake AI service. Assert: models envelope and prices; key create returns raw once and 201; list excludes raw; rotate 200 with new raw; revoke 200 status revoked; foreign key 404; usage list pagination and total; unauthenticated 401; invalid name 422; playground success includes `cost`; playground 402, 404, 422, 429, 502 mapping.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd api && go test ./internal/httpapi/handlers -run TestAI -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement handlers and JSON mappers**
+- [x] **Step 3: Implement handlers and JSON mappers**
 
 Use `middleware.UserFrom`. Parse UUID path param with `chi.URLParam`; invalid UUID -> 404. Parse body with `json.Decoder` + `http.MaxBytesReader` 1 MiB. For playground, decode `ai.ChatInput`; validation errors are `422`; context length maps to `422` with field/code `context_length_exceeded`; insufficient balance -> `402` after adding kind in Task 8. Key create/rotate only raw field on those responses.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Commit: `feat(ai): add console handlers for models, keys, and usage`
 
@@ -307,24 +307,24 @@ Commit: `feat(ai): add console handlers for models, keys, and usage`
 - Router adds `GET /v1/models`, `POST /v1/chat/completions` before `/api/v1` group; console routes `GET /api/v1/ai/models`, `/api/v1/ai/keys`, `POST /api/v1/ai/keys`, `POST /api/v1/ai/keys/{id}/rotate`, `DELETE /api/v1/ai/keys/{id}`, `GET /api/v1/ai/usage`, `POST /api/v1/ai/playground/chat`.
 - Adds `httpx.KindPaymentRequired`, `httpx.PaymentRequired(msg)` mapping to 402.
 
-- [ ] **Step 1: Write failing gateway/handler tests**
+- [x] **Step 1: Write failing gateway/handler tests**
 
 Assert OpenAI shapes and no envelope for models/chat; missing/malformed Bearer -> 401 `invalid_api_key`; cookie-only -> 401; valid key -> 200; unknown/inactive model -> 404 `model_not_found`; `stream:true` -> 400 `unsupported_parameter`; malformed JSON -> 400 `invalid_request`; body >1 MiB -> 400; context length -> 400 `context_length_exceeded`; insufficient balance -> 402; idempotency reuse -> 409; upstream -> 502; rate limit -> 429 with `Retry-After`; response `model` is public id; `usage.total_tokens` sum; `created` Unix seconds. Origin tests: POST `/v1/chat/completions` with foreign Origin passes; `/api/v1` still rejects.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd api && go test ./internal/httpapi/... -run 'TestGateway|TestOrigin' -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement OpenAI mapping and auth**
+- [x] **Step 3: Implement OpenAI mapping and auth**
 
 `gatewayError(w, status, typ, code, msg)` writes `{"error":{"message","type","param":null,"code"}}`. Bearer parser requires exactly one token, prefix `Bearer ` case-insensitive? Use standard case-sensitive `Bearer `. Empty key -> 401. Do not leak raw key. Gateway rate limit key uses API key ID; middleware needs key in context or perform limit inside handler after auth. Simpler: inside gateway handler call `limiter.Allow(ctx, "ai:key:"+key.ID, limit, time.Minute)`, write OpenAI 429. Playground rate limit inside handler after auth with user ID and envelope 429. Add `/v1/` exemption in `middleware.Origin` alongside webhooks/sandbox.
 
-- [ ] **Step 4: Wire router**
+- [x] **Step 4: Wire router**
 
 Extend `Deps` with `AI *handlers.AI`, `Gateway *handlers.Gateway`; mount conditionally. Keep `/v1` outside `/api/v1` and outside cookie auth middleware. Ensure `GET /v1/models` uses same Bearer auth.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 Commit: `feat(ai): expose OpenAI-compatible gateway and console routes`
 
@@ -343,20 +343,20 @@ Commit: `feat(ai): expose OpenAI-compatible gateway and console routes`
 - `wallet.Service.Balance` uses `store.GetAvailableBalance` or a new `ai` query. Avoid import cycle: put `GetAvailableBalance` in `store` as SQL helper; `wallet` calls it. `ai.AvailableBalance` can call same store helper.
 - Main constructs `ai.NewService(pool, provider, auditSvc)`; starts `go aiSvc.StartSweeper(ctx, slog.Default(), time.Minute)`; wires handlers and gateway.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Integration: wallet balance and dashboard summary both subtract pending holds; succeeded usage reduces balance; failed/expired hold does not; ledger transaction kind `usage` appears and amount negative. Handler test asserts 402 kind maps to 402 envelope. Main compile test via `go build`.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd api && go test -tags=integration ./internal/dashboard ./internal/wallet -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement available balance SQL and wiring**
+- [x] **Step 3: Implement available balance SQL and wiring**
 
 Add `store.GetAvailableBalance(ctx, db, userID) (int64,string,error)` with one query joining wallet and summing pending rows newer than 5 minutes; missing wallet -> `ErrNotFound`. Update dashboard query same expression. Wire provider factory: `fake` default, `sumopod` uses config. Construct gateway limiter limit from config. Start sweeper with root context (not request). Ensure server still builds with nil AI deps in tests.
 
-- [ ] **Step 4: Run full backend tests and commit**
+- [x] **Step 4: Run full backend tests and commit**
 
 Run: `cd api && go test ./... && go test -tags=integration ./... && go vet ./...`
 Commit: `feat(ai): wire available balance, sweeper, and AI services`
@@ -374,20 +374,20 @@ Commit: `feat(ai): wire available balance, sweeper, and AI services`
 - `aiService`: `getModels()`, `getKeys()`, `createKey(name)`, `rotateKey(id)`, `revokeKey(id)`, `getUsage({page,limit})`, `playgroundChat(input)`.
 - Query keys under `['ai', ...]`; mutations invalidate keys/usage/wallet where appropriate.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Service tests assert URLs, methods, bodies, envelope parsing, raw key only on create/rotate, usage pagination params, error mapping. Query tests assert query keys and invalidation of `['ai','keys']`, `['ai','usage']`, and wallet query after chat/key mutations.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd web && bun run test -- src/features/ai`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement API layer**
+- [x] **Step 3: Implement API layer**
 
 Follow `products`/`users` feature patterns. Use `apiClient` for console envelope. For playground `POST /api/v1/ai/playground/chat`, return `data`. Format cost with existing `formatIDR`. Do not add a direct `/v1` client.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Commit: `feat(web): add AI marketplace API layer`
 
@@ -404,20 +404,20 @@ Commit: `feat(web): add AI marketplace API layer`
 - Models page shows name, description, context window, max output, input/output price per 1M IDR, active badge. Loading/empty/error states.
 - API Keys page create form/dialog, list with hint/status/last used, rotate and revoke confirmations, raw key dialog once with copy + warning.
 
-- [ ] **Step 1: Write failing component tests**
+- [x] **Step 1: Write failing component tests**
 
 Assert model price formatting; create key calls mutation and opens raw dialog; raw key not present in list; rotate confirmation then raw dialog; revoke confirmation and status update; copy button uses clipboard; error toast.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd web && bun run test -- src/features/ai src/routes/pages/ai`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement pages**
+- [x] **Step 3: Implement pages**
 
 Use `PageContainer`, existing `Button`, `Input`, `Dialog`, `Card`, `Table` primitives and `Icons`. Keep Indonesian copy. Use TanStack Query hooks. Ensure dialogs close on success and raw key state cleared on close.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Commit: `feat(web): add AI models and API keys pages`
 
@@ -434,20 +434,20 @@ Commit: `feat(web): add AI models and API keys pages`
 - Playground: model select, textarea, send, conversation history, per-response tokens/cost, New Chat, clear errors for 402/422/502/429.
 - Usage: paginated table with time, model, channel, prompt/completion/total tokens, cost IDR, status.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Assert playground sends history in order, disables send while pending, renders assistant reply + cost, New Chat clears, shows insufficient balance message; usage renders rows, status labels, pagination, empty state.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd web && bun run test -- src/features/ai src/routes/pages/ai`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement pages**
+- [x] **Step 3: Implement pages**
 
 Keep chat state local. Do not store prompts in URL/localStorage. After success invalidate wallet, usage, and dashboard summary. Use `formatDateTime` and `formatIDR`. Handle long content with `whitespace-pre-wrap` and overflow.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Commit: `feat(web): add AI playground and usage pages`
 
@@ -465,20 +465,20 @@ Commit: `feat(web): add AI playground and usage pages`
 - Lazy routes `/dashboard/ai/models`, `/dashboard/ai/playground`, `/dashboard/ai/api-keys`, `/dashboard/ai/usage`.
 - `TransactionKind` includes `usage`; label `Pemakaian`; icon mapping.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Assert nav items/routes resolve; overview maps `usage` to label and icon; no regression for existing nav; route lazy import titles.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd web && bun run test -- src/config src/routes src/features/overview`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement nav/routes/labels**
+- [x] **Step 3: Implement nav/routes/labels**
 
 Follow existing nav-config icon/group shape and router lazy route pattern. Use a suitable Tabler icon (e.g. `IconSparkles`, `IconKey`, `IconChartBar`, `IconRobot`). Update overview transaction kind union and label/icon switch. Ensure dashboard summary uses available balance from backend without frontend changes.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Commit: `feat(web): add AI marketplace navigation and usage ledger labels`
 
@@ -493,15 +493,15 @@ Commit: `feat(web): add AI marketplace navigation and usage ledger labels`
 - OpenAPI documents console AI endpoints with envelope schemas and gateway `/v1` endpoints with OpenAI schemas, Bearer auth, 402/409/429/502 errors.
 - Docs include curl examples for key create, gateway chat, playground, usage; billing hold/settlement; fake vs Sumopod; known gap.
 
-- [ ] **Step 1: Update OpenAPI**
+- [x] **Step 1: Update OpenAPI**
 
 Add tags `AI`, `Gateway`; schemas `AIModel`, `APIKey`, `AIUsage`, `ChatCompletion`, `OpenAIError`; paths under `/api/v1/ai/*` and `/v1/*`; security schemes `cookieAuth` and `bearerAuth`; mark `/v1` as Bearer-only.
 
-- [ ] **Step 2: Update docs and README**
+- [x] **Step 2: Update docs and README**
 
 `docs/api.md`: AI config table, endpoints, examples, 402 and hold semantics, idempotency replay behavior, no streaming, no prompt storage. `docs/deploy.md`: Render env for `AI_PROVIDER=fake` and switching to Sumopod with key/base URL. `README.md`: feature coverage AI Marketplace implemented; demo fake instructions; known gap adapter tested against local fake server only. `docs/sumopod-features.md`: implemented vs not implemented AI mapping. `render.yaml` ensure `AI_PROVIDER=fake`.
 
-- [ ] **Step 3: Verify docs references and commit**
+- [x] **Step 3: Verify docs references and commit**
 
 Run: `cd api && go test ./...` and `cd web && bun run typecheck`
 Commit: `docs(ai): document marketplace, gateway, billing, and deploy settings`
@@ -514,7 +514,7 @@ Commit: `docs(ai): document marketplace, gateway, billing, and deploy settings`
 - Modify: `docs/superpowers/plans/2026-12-18-ai-marketplace.md` checkboxes only if executing inline; no product code.
 - Optional: `docs/manual-test-ai.md` if no existing manual notes file.
 
-- [ ] **Step 1: Run backend verification**
+- [x] **Step 1: Run backend verification**
 
 Run:
 ```bash
@@ -525,7 +525,7 @@ go vet ./...
 ```
 Expected: PASS. Integration requires `docker compose up -d postgres valkey --wait` and `make migrate-up`.
 
-- [ ] **Step 2: Run frontend verification**
+- [x] **Step 2: Run frontend verification**
 
 Run:
 ```bash
@@ -536,7 +536,7 @@ bun run build
 ```
 Expected: PASS.
 
-- [ ] **Step 3: Manual fake-provider smoke**
+- [x] **Step 3: Manual fake-provider smoke**
 
 Run stack with `AI_PROVIDER=fake`. Top up via sandbox, create API key, call:
 ```bash
@@ -547,7 +547,7 @@ curl -s http://localhost:8080/v1/chat/completions \
 ```
 Verify wallet balance decreases, ledger shows `Pemakaian`, usage row succeeded, rotate invalidates old key, revoke blocks key. Record results in plan or manual notes.
 
-- [ ] **Step 4: Commit any notes and final plan**
+- [x] **Step 4: Commit any notes and final plan**
 
 Commit: `test(ai): verify marketplace end to end`
 
@@ -571,4 +571,14 @@ Commit: `test(ai): verify marketplace end to end`
 - Sumopod adapter is tested only against local fake HTTP server; real key verification remains blocked.
 - Frontend does not call `/v1`; external OpenAI clients do.
 - `Idempotency-Key` duplicate returns 409 and never replays a completion, matching spec.
+
+## Verification Notes
+
+Verified 2026-12-18 on local PostgreSQL/Valkey (`AI_PROVIDER=fake`):
+
+- Backend: `go test ./...`, `go test -tags=integration ./...`, and `go vet ./...` pass.
+- Frontend: 35 test files / 173 tests pass; `bun run typecheck` and `bun run build` pass.
+- Manual fake-provider smoke through the real server: sandbox top-up credited 50000 IDR; creating an API key returned a one-time `sk-...`; `POST /v1/chat/completions` returned 4 total tokens and charged 2 IDR; wallet dropped 50000 -> 49998; dashboard summary matched available balance; ledger contained a `usage` debit; usage row was `succeeded`; rotating the key made the old key 401 and the new key 200; revoking made the new key 401; usage and ledger responses leaked neither raw keys nor the prompt text.
+- Note: integration `storetest.Reset` truncates `ai_models`; after running the integration suite against the local dev database, reseed the three demo models before a manual smoke.
+- OpenAPI parses with 27 paths and 26 schemas; `render.yaml` parses and keeps `AI_PROVIDER=fake` with `AI_RATE_LIMIT_PER_MINUTE=60`.
 
