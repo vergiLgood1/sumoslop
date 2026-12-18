@@ -43,5 +43,22 @@ func CreditWallet(ctx context.Context, tx pgx.Tx, userID uuid.UUID, amount int64
 	return err
 }
 
+// GetAvailableBalance returns balance minus active pending AI holds.
+func GetAvailableBalance(ctx context.Context, db DBTX, userID uuid.UUID) (int64, string, error) {
+	var amount int64
+	var currency string
+	err := db.QueryRow(ctx, `
+		SELECT w.balance - COALESCE((
+			SELECT sum(u.reserved_cost) FROM ai_usage u
+			WHERE u.user_id = w.user_id AND u.status = 'pending'
+			  AND u.created_at > now() - interval '5 minutes'
+		), 0), w.currency
+		FROM wallets w WHERE w.user_id = $1`, userID).Scan(&amount, &currency)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, "", ErrNotFound
+	}
+	return amount, currency, err
+}
+
 // ErrInsufficientBalance reports a debit that would push the wallet below zero.
 var ErrInsufficientBalance = errors.New("insufficient balance")
