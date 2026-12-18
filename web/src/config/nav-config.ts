@@ -104,6 +104,39 @@ export const navGroups: NavGroup[] = [
     ]
   },
   {
+    label: 'AI Marketplace',
+    items: [
+      {
+        title: 'Models',
+        url: '/dashboard/ai/models',
+        icon: 'robot',
+        isActive: false,
+        items: []
+      },
+      {
+        title: 'Playground',
+        url: '/dashboard/ai/playground',
+        icon: 'chat',
+        isActive: false,
+        items: []
+      },
+      {
+        title: 'API Keys',
+        url: '/dashboard/ai/api-keys',
+        icon: 'key',
+        isActive: false,
+        items: []
+      },
+      {
+        title: 'Usage',
+        url: '/dashboard/ai/usage',
+        icon: 'chart',
+        isActive: false,
+        items: []
+      }
+    ]
+  },
+  {
     label: 'Elements',
     items: [
       {

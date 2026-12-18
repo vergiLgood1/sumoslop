@@ -44,6 +44,10 @@ const ROUTES = [
   '/dashboard/workspaces',
   '/dashboard/workspaces/team',
   '/dashboard/billing',
+  '/dashboard/ai/models',
+  '/dashboard/ai/playground',
+  '/dashboard/ai/api-keys',
+  '/dashboard/ai/usage',
   '/dashboard/exclusive',
   '/dashboard/elements/states',
   '/dashboard/elements/icons',
@@ -72,6 +76,13 @@ describe('route table', () => {
 
   const PORTED_CONTENT: Array<{ path: string; find: () => Promise<HTMLElement> }> = [
     { path: '/dashboard/kanban', find: () => screen.findByRole('heading', { name: 'Kanban' }) },
+    { path: '/dashboard/ai/models', find: () => screen.findByRole('heading', { name: 'Model AI' }) },
+    {
+      path: '/dashboard/ai/playground',
+      find: () => screen.findByRole('heading', { name: 'Playground' })
+    },
+    { path: '/dashboard/ai/api-keys', find: () => screen.findByRole('heading', { name: 'API Keys' }) },
+    { path: '/dashboard/ai/usage', find: () => screen.findByRole('heading', { name: 'Usage' }) },
     { path: '/dashboard/chat', find: () => screen.findByPlaceholderText('Search conversations') },
     { path: '/dashboard/ai-chat', find: () => screen.findByRole('button', { name: /restart/i }) },
     {

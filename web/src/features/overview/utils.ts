@@ -6,7 +6,8 @@ export const KIND_LABEL: Record<TransactionKind, string> = {
   topup: 'Top up',
   purchase: 'Pembelian',
   refund: 'Refund',
-  adjustment: 'Penyesuaian'
+  adjustment: 'Penyesuaian',
+  usage: 'Pemakaian'
 };
 
 /**

@@ -44,4 +44,10 @@ describe('overview utils', () => {
     expect(slices.map((slice) => slice.kind)).toEqual(['topup', 'purchase']);
     expect(slices[0].value).toBe(50000);
   });
+
+  it('labels AI usage as Pemakaian in the ledger breakdown', () => {
+    const slices = kindBreakdown([tx(1, -6, 'usage', '2026-12-18T08:00:00Z')]);
+
+    expect(slices).toEqual([{ kind: 'usage', label: 'Pemakaian', value: 6 }]);
+  });
 });

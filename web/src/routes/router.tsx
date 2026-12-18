@@ -73,6 +73,16 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
             { path: 'kanban', element: lazyPage(() => import('./pages/kanban'), 'KanbanPage') },
             { path: 'chat', element: lazyPage(() => import('./pages/chat'), 'ChatPage') },
             { path: 'ai-chat', element: lazyPage(() => import('./pages/ai-chat'), 'AiChatPage') },
+            { path: 'ai/models', element: lazyPage(() => import('./pages/ai/models'), 'AIModelsPage') },
+            {
+              path: 'ai/playground',
+              element: lazyPage(() => import('./pages/ai/playground'), 'AIPlaygroundPage')
+            },
+            {
+              path: 'ai/api-keys',
+              element: lazyPage(() => import('./pages/ai/api-keys'), 'AIKeysPage')
+            },
+            { path: 'ai/usage', element: lazyPage(() => import('./pages/ai/usage'), 'AIUsagePage') },
             {
               path: 'notifications',
               element: lazyPage(() => import('./pages/notifications'), 'NotificationsPage')

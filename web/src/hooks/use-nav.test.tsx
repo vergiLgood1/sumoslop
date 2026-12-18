@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { NavGroup } from '@/types';
+import { navGroups } from '@/config/nav-config';
 import { resetSessionAccess, setSessionAccess } from '@/lib/access';
 import { useNav } from './use-nav';
 
@@ -75,5 +76,19 @@ describe('useNav', () => {
     const { result } = renderHook(() => useNav(empty), { wrapper });
 
     expect(result.current).toEqual([]);
+  });
+
+  it('shows the AI Marketplace group to regular users without hiding existing nav', () => {
+    act(() => setSessionAccess({ role: 'user', plan: 'free' }));
+
+    const { result } = renderHook(() => useNav(navGroups), { wrapper });
+    const ai = result.current.find((group) => group.label === 'AI Marketplace');
+    expect(ai?.items.map((item) => [item.title, item.url])).toEqual([
+      ['Models', '/dashboard/ai/models'],
+      ['Playground', '/dashboard/ai/playground'],
+      ['API Keys', '/dashboard/ai/api-keys'],
+      ['Usage', '/dashboard/ai/usage']
+    ]);
+    expect(paths(result.current)).toContain('/dashboard/overview');
   });
 });

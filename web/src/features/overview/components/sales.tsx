@@ -10,6 +10,7 @@ function KindIcon({ kind }: { kind: OverviewTransaction['kind'] }) {
   if (kind === 'topup') return <Icons.trendingUp className='size-4' />;
   if (kind === 'purchase') return <Icons.trendingDown className='size-4' />;
   if (kind === 'refund') return <Icons.clock className='size-4' />;
+  if (kind === 'usage') return <Icons.sparkles className='size-4' />;
   return <Icons.adjustments className='size-4' />;
 }
 

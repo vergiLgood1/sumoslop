@@ -7,7 +7,7 @@ export type OverviewSummary = {
   products: number;
 };
 
-export type TransactionKind = 'topup' | 'purchase' | 'refund' | 'adjustment';
+export type TransactionKind = 'topup' | 'purchase' | 'refund' | 'adjustment' | 'usage';
 
 export type OverviewTransaction = {
   id: number;
