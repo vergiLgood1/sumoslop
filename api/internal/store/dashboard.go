@@ -19,7 +19,11 @@ func DashboardSummary(ctx context.Context, db DBTX, userID uuid.UUID) (Dashboard
 	var out DashboardRow
 	err := db.QueryRow(ctx, `
 		SELECT
-			COALESCE((SELECT balance FROM wallets WHERE user_id = $1), 0),
+			COALESCE((SELECT w.balance - COALESCE((
+				SELECT sum(u.reserved_cost) FROM ai_usage u
+				WHERE u.user_id = w.user_id AND u.status = 'pending'
+				  AND u.created_at > now() - interval '5 minutes'
+			), 0) FROM wallets w WHERE w.user_id = $1), 0),
 			COALESCE((SELECT sum(amount) FROM topups
 				WHERE user_id = $1 AND status = 'paid'
 				  AND created_at >= date_trunc('month', now())), 0),

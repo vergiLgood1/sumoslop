@@ -66,6 +66,50 @@ func TestCreditWalletUpdatesBalanceAndLedger(t *testing.T) {
 	}
 }
 
+func seedModel(t *testing.T, pool *store.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO ai_models
+		(id, display_name, upstream_model, context_window, max_output_tokens,
+		 input_price_per_1m, output_price_per_1m)
+		VALUES ('gpt-4o-mini', 'GPT-4o mini', 'gpt-4o-mini', 128000, 16384, 2000, 8000)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBalanceSubtractsActiveHoldsOnly(t *testing.T) {
+	pool, svc, userID := newWalletFixture(t)
+	ctx := context.Background()
+	seedModel(t, pool)
+	if _, err := pool.Exec(ctx, `UPDATE wallets SET balance = 1000 WHERE user_id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO ai_usage
+		(user_id, model_id, channel, status, reserved_cost, created_at)
+		VALUES ($1, 'gpt-4o-mini', 'playground', 'pending', 300, now()), ($1, 'gpt-4o-mini', 'playground', 'pending', 200, now() - interval '6 minutes')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	bal, err := svc.Balance(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bal.Amount != 700 {
+		t.Fatalf("available balance=%d", bal.Amount)
+	}
+
+	// A settled usage ledger row is readable as kind usage.
+	if _, err := pool.Exec(ctx, `INSERT INTO ledger_entries (user_id, amount, kind, ref_type, ref_id)
+		VALUES ($1, -50, 'usage', 'ai_usage', gen_random_uuid())`, userID); err != nil {
+		t.Fatal(err)
+	}
+	page, err := svc.Transactions(ctx, userID, wallet.ListParams{Page: 1, Limit: 10, Kind: "usage"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || page.Items[0].Kind != "usage" || page.Items[0].Amount != -50 {
+		t.Fatalf("usage ledger=%+v", page)
+	}
+}
+
 func TestCreditWalletRejectsNegativeResult(t *testing.T) {
 	pool, svc, userID := newWalletFixture(t)
 	ctx := context.Background()

@@ -63,3 +63,29 @@ func TestDashboardSummaryReflectsBalance(t *testing.T) {
 		t.Fatalf("products=%d", got.Products)
 	}
 }
+
+func TestDashboardSummarySubtractsActiveHolds(t *testing.T) {
+	pool, svc, userID := newDashboardFixture(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `UPDATE wallets SET balance = 1000 WHERE user_id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO ai_models
+		(id, display_name, upstream_model, context_window, max_output_tokens,
+		 input_price_per_1m, output_price_per_1m)
+		VALUES ('gpt-4o-mini', 'GPT-4o mini', 'gpt-4o-mini', 128000, 16384, 2000, 8000)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO ai_usage
+		(user_id, model_id, channel, status, reserved_cost, created_at)
+		VALUES ($1, 'gpt-4o-mini', 'api', 'pending', 250, now()), ($1, 'gpt-4o-mini', 'api', 'failed', 400, now())`, userID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Summary(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Balance != 750 {
+		t.Fatalf("available balance=%d", got.Balance)
+	}
+}

@@ -5,7 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
+	"sumoslop/api/internal/ai"
 	"sumoslop/api/internal/audit"
 	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
@@ -84,6 +86,20 @@ func main() {
 	dashboardSvc := dashboard.NewService(pool)
 	limiter := middleware.NewLimiter(rdb)
 
+	var aiProvider ai.Provider
+	if cfg.AIProvider == "sumopod" {
+		aiProvider = ai.NewSumopodProvider(ai.SumopodConfig{
+			APIKey:  cfg.SumopodAIAPIKey,
+			BaseURL: cfg.SumopodAIBaseURL,
+		})
+	} else {
+		aiProvider = ai.NewFakeProvider()
+	}
+	aiSvc := ai.NewService(pool, aiProvider, auditSvc)
+	go aiSvc.StartSweeper(context.Background(), slog.Default(), time.Minute)
+	aiHandler := handlers.NewAI(aiSvc).WithRateLimit(limiter, cfg.AIRateLimitPerMinute)
+	gatewayHandler := handlers.NewGateway(aiSvc, limiter, cfg.AIRateLimitPerMinute)
+
 	router := httpapi.NewRouter(httpapi.Deps{
 		AllowedOrigins: cfg.AllowedOrigins,
 		Auth:           handlers.NewAuth(authSvc, cfg, limiter),
@@ -98,6 +114,8 @@ func main() {
 		Product:        handlers.NewProduct(productSvc),
 		Dashboard:      handlers.NewDashboard(dashboardSvc),
 		Users:          handlers.NewUsers(userSvc),
+		AI:             aiHandler,
+		Gateway:        gatewayHandler,
 		Health: func() error {
 			return pool.Ping(ctx)
 		},

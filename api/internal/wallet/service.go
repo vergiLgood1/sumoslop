@@ -19,9 +19,9 @@ type Service struct {
 // NewService builds the wallet service.
 func NewService(pool *store.Pool) *Service { return &Service{pool: pool} }
 
-// Balance returns the current balance for a user.
+// Balance returns the available balance for a user, excluding active AI holds.
 func (s *Service) Balance(ctx context.Context, userID uuid.UUID) (Balance, error) {
-	amount, currency, err := store.GetBalance(ctx, s.pool, userID)
+	amount, currency, err := store.GetAvailableBalance(ctx, s.pool, userID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return Balance{}, httpx.NotFound()
