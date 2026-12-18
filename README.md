@@ -2,7 +2,13 @@
 
 A fullstack recreation of the Sumopod cloud console, built as an internship technical assessment. The React console covers the template's product surface; the Go API implements the rules that matter: sessions, wallet, signed top-ups, catalogue, admin controls and audit logs. Auth and money never depend on browser state.
 
-**Scope:** the P0 flows run end to end against PostgreSQL and Valkey. Kanban, chat, AI chat, forms and element galleries are carried over as local demos with no backend. The local sandbox payment provider is the default. The Sumopod Managed Payment adapter is implemented and tested against a fake Sumopod server; it has not run against hosted Sumopod yet because no API key was available.
+**Scope:** the P0 flows run end to end against PostgreSQL and Valkey. The P1 AI
+Marketplace runs end to end against the wallet and a fake upstream provider by
+default; the Sumopod AI adapter is implemented and tested against a local fake HTTP
+server. Kanban, chat, the legacy AI chat demo, forms and element galleries are carried
+over as local demos with no backend. The local sandbox payment provider is the default.
+The Sumopod Managed Payment adapter is implemented and tested against a fake Sumopod
+server; it has not run against hosted Sumopod yet because no API key was available.
 
 ## Contents
 
@@ -130,6 +136,26 @@ This runs migrations and starts PostgreSQL, Valkey and the API. The API image al
 
 The repository ships a Render Blueprint at [`render.yaml`](render.yaml). It provisions the API container, PostgreSQL 18, Key Value and the static console, and runs migrations from the container entrypoint because Render's pre-deploy command is a paid feature.
 
+### Try the AI Marketplace locally
+
+`AI_PROVIDER=fake` is the default, so no upstream key is needed. Sign in to the
+console and open **AI Marketplace** in the sidebar: **Models** lists the seeded
+catalogue and IDR prices, **API Keys** creates/rotates/revokes `sk-...` keys (the raw
+key is shown once), **Playground** bills a chat reply to the wallet and shows tokens
+and cost, and **Usage** lists every request. Gateway calls use the raw key:
+
+```bash
+RAW='sk-...'   # shown once when the key is created
+curl -s localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer $RAW" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+```
+
+To use the hosted Sumopod AI upstream instead, set `AI_PROVIDER=sumopod` and
+`SUMOPOD_AI_API_KEY` (optionally `SUMOPOD_AI_BASE_URL`). The adapter is tested only
+against a local fake HTTP server, not the hosted endpoint.
+
 The full runbook, including environment variables, smoke tests, free tier caveats and a Cloudflare Pages variant for the console, is in [`docs/deploy.md`](docs/deploy.md). Two settings are easy to get wrong:
 
 - `ALLOWED_ORIGINS` must list the exact console origin, with scheme and no trailing slash.
@@ -207,11 +233,18 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 | Catalogue | Implemented | Authenticated list and filter; writes restricted to admins |
 | Admin users | Implemented | Role and status changes with self and last-admin guards |
 | Settings and profile | Implemented | Profile and password forms backed by `/me` |
-| Kanban, chat, AI chat, forms, galleries | Demo only | Local state and scripted data, no backend lifecycle |
-| Container deployment and AI marketplace | Out of scope | Listed in the brief; no orchestration or model provider integration was built |
+| AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, Sumopod adapter tested against fake server |
+| Overview ledger `usage` entries | Implemented | AI debits use `kind=usage` and the `Pemakaian` label; wallet and summary return available balance minus active holds |
+| Kanban, chat, legacy AI chat, forms, galleries | Demo only | Local state and scripted data, no backend lifecycle |
 
 ## Known gaps
 
+- The Sumopod AI adapter (`AI_PROVIDER=sumopod`) is verified against a local fake HTTP
+  server, not hosted `ai.sumopod.com`. The default `AI_PROVIDER=fake` needs no
+  credentials and exercises the full billing and gateway flow locally. Streaming SSE,
+  tools/function calling, vision, embeddings, per-key credit limits, model restrictions,
+  and admin model CRUD are not implemented. Prompts and completions are not stored. See
+  [`docs/api.md#ai-marketplace-and-gateway`](docs/api.md#ai-marketplace-and-gateway).
 - The Sumopod payment adapter is verified against a local fake provider server, not the hosted Sumopod sandbox or live mode. Creating a payment, Svix and token verification, and the three webhook statuses are covered by tests, but a real Sumopod API key has not been exercised yet. See [`docs/api.md#known-gaps`](docs/api.md#known-gaps).
 - No refunds, withdrawals or real subscription plans. `plan` is fixed to `free` and `organization` is a synthetic personal organization.
 - `adminUser.phone` is always empty; there is no phone column yet.

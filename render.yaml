@@ -44,6 +44,8 @@ services:
       # Demo AI provider runs without an external key. Switch to sumopod in the dashboard.
       - key: AI_PROVIDER
         value: fake
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: "60"
       # Optional admin bootstrap. Render prompts for both values on first sync.
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false

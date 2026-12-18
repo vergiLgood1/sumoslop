@@ -45,6 +45,10 @@ tags:
     description: Admin account management.
   - name: webhooks
     description: Signed provider callbacks. Called by the payment provider, not by the browser.
+  - name: AI
+    description: Console AI Marketplace endpoints. Session cookie auth, envelope responses.
+  - name: Gateway
+    description: OpenAI-compatible gateway. Bearer API key auth, OpenAI response shapes and no envelope.
 paths:
   /healthz:
     get:
@@ -739,6 +743,303 @@ paths:
         '404':
           description: Unknown reference.
 
+  /api/v1/ai/models:
+    get:
+      tags: [AI]
+      summary: List active AI models with IDR pricing
+      responses:
+        '200':
+          description: Active model catalogue.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AIModel' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/ai/keys:
+    get:
+      tags: [AI]
+      summary: List my API keys without raw values
+      description: Only the key hint is returned. Raw keys are never stored or listed.
+      responses:
+        '200':
+          description: Caller's API keys, active and revoked.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/APIKey' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [AI]
+      summary: Create an API key
+      description: Returns the raw `sk-...` key once. Store it immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: Letters and numbers only, no spaces.
+                  example: produksi
+      responses:
+        '201':
+          description: Key created with its one-time raw value.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/APIKeyWithRaw' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/ai/keys/{id}/rotate:
+    post:
+      tags: [AI]
+      summary: Rotate an active API key
+      description: Replaces the key hash and returns the new raw key once. The old key stops working.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Key rotated with its one-time raw value.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/APIKeyWithRaw' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Key was revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/ai/keys/{id}:
+    delete:
+      tags: [AI]
+      summary: Revoke an API key
+      description: Revoking is permanent; the record stays visible with status `revoked`.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Revoked key record.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/APIKey' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/ai/usage:
+    get:
+      tags: [AI]
+      summary: List my AI usage
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of usage rows, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      total: { type: integer, example: 12 }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AIUsage' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/ai/playground/chat:
+    post:
+      tags: [AI]
+      summary: Run a non-streaming playground chat
+      description: |
+        Session-authenticated and billed to the caller's IDR wallet. Reserves a hold
+        before the upstream call and settles the actual token cost after. Rate limited
+        per user by `AI_RATE_LIMIT_PER_MINUTE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatInput' }
+      responses:
+        '200':
+          description: Completion plus IDR `cost`, in the console envelope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ChatCompletion' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '402':
+          description: Insufficient available balance for the hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: Unknown or inactive model.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Rate limit exceeded. Honour `Retry-After`.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '502':
+          description: Upstream provider failed or returned invalid usage.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /v1/models:
+    get:
+      tags: [Gateway]
+      summary: List active models (OpenAI-compatible)
+      description: Bearer API key only. No session cookie and no console envelope.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OpenAI model list.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIModelList' }
+        '401':
+          description: Missing, invalid, or revoked API key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '429':
+          description: Per-key rate limit exceeded. Honour `Retry-After`.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+
+  /v1/chat/completions:
+    post:
+      tags: [Gateway]
+      summary: Non-streaming chat completion (OpenAI-compatible)
+      description: |
+        Bearer API key only. `stream: true` and unsupported parameters are rejected.
+        The optional `Idempotency-Key` header prevents duplicate charges: a reused key
+        returns `409` without calling upstream. Prompts, messages, and completions are
+        not stored.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional caller-scoped key. Uniqueness is enforced in the database; duplicate keys return 409.
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatInput' }
+      responses:
+        '200':
+          description: OpenAI chat completion. Does not include IDR cost.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatCompletion' }
+        '400':
+          description: Invalid request, unsupported parameter, or prompt exceeds model context.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '401':
+          description: Missing, invalid, or revoked API key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '402':
+          description: Insufficient available balance for the hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '404':
+          description: Unknown or inactive model.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '409':
+          description: Idempotency-Key was already used for this API key owner.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '429':
+          description: Per-key rate limit exceeded. Honour `Retry-After`.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+        '502':
+          description: Upstream provider failed or returned invalid usage.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenAIError' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -748,6 +1049,12 @@ components:
       description: |
         Opaque 32-byte random session token. Stored hashed in the database, sent
         `HttpOnly`, `SameSite=Lax`, and `Secure` in production.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Raw `sk-...` API key created from the AI Marketplace console. Sent as
+        `Authorization: Bearer sk-...` to `/v1/*` only. Stored server-side as SHA-256.
 
   parameters:
     Page:
@@ -929,7 +1236,7 @@ components:
           type: integer
           format: int64
           description: Signed amount. Positive credits, negative debits.
-        kind: { type: string, enum: [topup, purchase, refund, adjustment] }
+        kind: { type: string, enum: [topup, purchase, refund, adjustment, usage] }
         ref_type: { type: [string, 'null'], example: topup }
         ref_id: { type: [string, 'null'], format: uuid }
         created_at: { type: string, format: date-time }
@@ -987,10 +1294,150 @@ components:
     DashboardSummary:
       type: object
       properties:
-        balance: { type: integer, format: int64, example: 150000 }
+        balance:
+          type: integer
+          format: int64
+          example: 150000
+          description: Available wallet balance, balance minus active pending AI holds.
         topups_this_month: { type: integer, format: int64, example: 50000 }
         transactions_this_month: { type: integer, example: 3 }
         products: { type: integer, format: int64, example: 24 }
+
+    AIModel:
+      type: object
+      properties:
+        id: { type: string, example: gpt-4o-mini }
+        display_name: { type: string, example: GPT-4o mini }
+        description: { type: string }
+        context_window: { type: integer, example: 128000 }
+        max_output_tokens: { type: integer, example: 16384 }
+        input_price_per_1m:
+          type: integer
+          format: int64
+          description: IDR per 1,000,000 prompt tokens.
+          example: 2000
+        output_price_per_1m:
+          type: integer
+          format: int64
+          description: IDR per 1,000,000 completion tokens.
+          example: 8000
+        currency: { type: string, example: IDR }
+        is_active: { type: boolean, example: true }
+    APIKey:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: produksi }
+        key_hint: { type: string, example: 'sk-AbCd...wxyz' }
+        status: { type: string, enum: [active, revoked] }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+    APIKeyWithRaw:
+      allOf:
+        - $ref: '#/components/schemas/APIKey'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+              example: sk-raw-...
+              description: Shown once on create or rotate. Never stored or logged.
+    AIUsage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        model_id: { type: string, example: gpt-4o-mini }
+        channel: { type: string, enum: [playground, api] }
+        api_key_id: { type: [string, 'null'], format: uuid }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        prompt_tokens: { type: integer, example: 100 }
+        completion_tokens: { type: integer, example: 50 }
+        total_tokens: { type: integer, example: 150 }
+        cost:
+          type: integer
+          format: int64
+          description: Final charged IDR. Zero for pending or failed rows.
+          example: 6
+        failure_code:
+          type: [string, 'null']
+          enum: [upstream_error, invalid_usage, context_length_exceeded, hold_expired, insufficient_balance, null]
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [system, user, assistant] }
+        content: { type: string }
+    ChatInput:
+      type: object
+      required: [model, messages]
+      properties:
+        model: { type: string, example: gpt-4o-mini }
+        messages:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ChatMessage' }
+        max_tokens: { type: integer, minimum: 1 }
+        temperature: { type: number, minimum: 0, maximum: 2 }
+        top_p: { type: number, minimum: 0, maximum: 1 }
+        stream:
+          type: boolean
+          description: Only omitted or false is accepted; streaming is not supported.
+    ChatCompletion:
+      type: object
+      properties:
+        id: { type: string, example: chatcmpl-4d1f… }
+        object: { type: string, example: chat.completion }
+        created: { type: integer, description: Unix seconds, example: 1766000000 }
+        model: { type: string, example: gpt-4o-mini }
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              index: { type: integer, example: 0 }
+              message:
+                type: object
+                properties:
+                  role: { type: string, example: assistant }
+                  content: { type: string }
+              finish_reason: { type: string, example: stop }
+        usage:
+          type: object
+          properties:
+            prompt_tokens: { type: integer }
+            completion_tokens: { type: integer }
+            total_tokens: { type: integer }
+        cost:
+          type: integer
+          format: int64
+          description: IDR cost, present on playground responses only.
+          example: 6
+    OpenAIModelList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, example: gpt-4o-mini }
+              object: { type: string, example: model }
+              created: { type: integer, example: 1766000000 }
+              owned_by: { type: string, example: sumoslop }
+    OpenAIError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            message: { type: string }
+            type: { type: string, example: invalid_request_error }
+            param: { type: [string, 'null'] }
+            code: { type: [string, 'null'], example: insufficient_balance }
 
 security:
   - sessionCookie: []

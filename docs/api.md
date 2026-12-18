@@ -13,6 +13,7 @@ Machine-readable contract: [`api/openapi.yaml`](../api/openapi.yaml).
 - [Running locally](#running-locally)
 - [First admin](#first-admin)
 - [The full flow in curl](#the-full-flow-in-curl)
+- [AI Marketplace and gateway](#ai-marketplace-and-gateway)
 - [Webhook contract](#webhook-contract)
 - [Payment providers](#payment-providers)
 - [Known gaps](#known-gaps)
@@ -134,6 +135,10 @@ missing.
 | `WEBHOOK_TARGET`        | `PUBLIC_BASE_URL` plus `/api/v1/webhooks/payments` | Where the sandbox page posts its callback.      |
 | `BOOTSTRAP_ADMIN_EMAIL` | —                                                | Optional startup admin. Requires the password below. |
 | `BOOTSTRAP_ADMIN_PASSWORD` | —                                             | Minimum 12 characters. Set both or neither.       |
+| `AI_PROVIDER`           | `fake`                                           | `fake` or `sumopod`.                               |
+| `SUMOPOD_AI_API_KEY`    | —                                                | **Required** for `AI_PROVIDER=sumopod`. Sent to the upstream model provider. |
+| `SUMOPOD_AI_BASE_URL`   | `https://ai.sumopod.com/v1`                      | Upstream base URL. Must be absolute `http` or `https`; `https` is required when `APP_ENV=production`. |
+| `AI_RATE_LIMIT_PER_MINUTE` | `60`                                          | Requests per minute per API key and per playground user. `0` disables limiting. |
 
 ## Running locally
 
@@ -236,6 +241,76 @@ curl -s -b jar.txt "$BASE/api/v1/users?roles=user&search=siti&page=1&limit=10"
 curl -s -b jar.txt -X PATCH "$BASE/api/v1/users/<uuid>" \
   -H 'Content-Type: application/json' -d '{"status":"suspended"}'
 ```
+
+## AI Marketplace and gateway
+
+The console endpoints live under `/api/v1/ai/*` and use the session cookie and the
+standard envelope. The OpenAI-compatible gateway lives under `/v1/*` and uses
+`Authorization: Bearer sk-...` instead. Responses from `/v1/*` are OpenAI-shaped and
+do not use the envelope.
+
+Create an API key through the console route or the curl flow below. The raw `sk-...`
+value is returned only once on create and rotate. The server stores only its
+SHA-256 hash and shows a hint such as `sk-AbCd...wxyz` afterwards. Console endpoints
+use the cookie jar (`-b jar.txt`); the gateway uses the raw key as a Bearer token.
+
+```bash
+# Create a key (save data.key once)
+curl -s -b jar.txt -X POST "$BASE/api/v1/ai/keys" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"produksi"}' | tee key.json
+RAW=$(python3 -c "import json;print(json.load(open('key.json'))['data']['key'])")
+
+# List models, then call the OpenAI-compatible gateway
+curl -s "$BASE/v1/models" -H "Authorization: Bearer $RAW"
+curl -s "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $RAW" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+
+# Retry-safe gateway call: reuse an Idempotency-Key returns 409 without calling upstream
+curl -s "$BASE/v1/chat/completions" \
+  -H "Authorization: Bearer $RAW" \
+  -H 'Idempotency-Key: req-001' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+
+# Playground uses the session cookie and returns cost in the envelope
+curl -s -b jar.txt -X POST "$BASE/api/v1/ai/playground/chat" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+
+# Usage log and key lifecycle
+curl -s -b jar.txt "$BASE/api/v1/ai/usage?page=1&limit=10"
+curl -s -b jar.txt -X POST "$BASE/api/v1/ai/keys/<uuid>/rotate"
+curl -s -b jar.txt -X DELETE "$BASE/api/v1/ai/keys/<uuid>"
+```
+
+Billing rules:
+
+- Prices come from `ai_models` in IDR per 1,000,000 tokens. Each token component is
+  rounded up separately: `cost = ceil(prompt_tokens * input_price_per_1m / 1e6) +
+  ceil(completion_tokens * output_price_per_1m / 1e6)`. Zero tokens cost zero.
+- Before the upstream call, the service reserves a hold in `ai_usage` (`pending`)
+  using the model context window plus `max_tokens` when supplied, otherwise the
+  model's `max_output_tokens`. The hold does not debit the wallet.
+- `GET /api/v1/wallet` and `GET /api/v1/dashboard/summary` both return the available
+  balance: wallet balance minus active pending holds. Pending holds older than 5
+  minutes are expired lazily and by a background sweeper.
+- After a valid upstream response, settlement debits the actual cost once, writes a
+  `usage` ledger entry when cost is positive, and marks the row `succeeded`. Failure,
+  context overflow, or invalid usage releases the hold without a charge.
+- Optional `Idempotency-Key` is scoped to the caller and stored on the usage row.
+  Reuse returns `409` and never calls upstream or charges. Because prompts and
+  completions are not stored, a repeat does not replay the old completion.
+- Streaming is not supported. `stream: true` is rejected; prompts, messages,
+  completions, raw API keys, and `Authorization` headers are never stored or logged.
+- Rate limiting is per API key on `/v1/*` and per user on playground, controlled by
+  `AI_RATE_LIMIT_PER_MINUTE`.
+
+`AI_PROVIDER=fake` (default) answers locally with deterministic text for tests and
+demos. `AI_PROVIDER=sumopod` forwards to `SUMOPOD_AI_BASE_URL` using
+`SUMOPOD_AI_API_KEY`.
 
 ## Webhook contract
 
@@ -346,6 +421,11 @@ payment page:
 
 ## Known gaps
 
+- **Sumopod AI upstream not exercised live.** The `sumopod` AI adapter is covered by
+  unit tests against a local fake HTTP server and fake-provider integration tests.
+  No Sumopod AI API key was available, so a hosted `ai.sumopod.com` call has not been
+  run. Model prices in the seed migration are local demo rates, not live Sumopod
+  pricing. See `docs/api.md#ai-marketplace-and-gateway`.
 - **Sumopod live sandbox not exercised.** The adapter is covered by unit tests
   against a fake HTTP server and an integration test that creates a top-up and
   delivers a Svix-signed `payment.completed` webhook through the real handler.
