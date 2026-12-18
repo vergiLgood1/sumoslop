@@ -88,6 +88,20 @@ func TestValidateChatInputRejectsInvalidFields(t *testing.T) {
 	}
 }
 
+func TestNormalizeIdempotencyKey(t *testing.T) {
+	key, err := NormalizeIdempotencyKey("  retry-1  ")
+	if err != nil || key == nil || *key != "retry-1" {
+		t.Fatalf("key=%v err=%v", key, err)
+	}
+	key, err = NormalizeIdempotencyKey("   ")
+	if err != nil || key != nil {
+		t.Fatalf("blank key=%v err=%v", key, err)
+	}
+	if _, err := NormalizeIdempotencyKey(string(make([]byte, 129))); err == nil {
+		t.Fatal("long key accepted")
+	}
+}
+
 func TestValidateKeyName(t *testing.T) {
 	if _, err := ValidateKeyName("   "); err == nil {
 		t.Fatal("empty name should fail")

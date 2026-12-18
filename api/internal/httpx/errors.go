@@ -16,6 +16,8 @@ const (
 	KindConflict
 	KindValidation
 	KindTooMany
+	KindPaymentRequired
+	KindBadGateway
 )
 
 // Error is an error carrying its HTTP classification and optional field messages.
@@ -54,6 +56,22 @@ func Validation(fields map[string]string) *Error {
 // TooMany reports a rate limit breach.
 func TooMany() *Error { return &Error{Kind: KindTooMany, Message: "terlalu banyak permintaan"} }
 
+// PaymentRequired reports insufficient available balance.
+func PaymentRequired(msg string) *Error {
+	if msg == "" {
+		msg = "saldo tidak mencukupi"
+	}
+	return &Error{Kind: KindPaymentRequired, Message: msg}
+}
+
+// BadGateway reports an invalid or failed upstream response.
+func BadGateway(msg string) *Error {
+	if msg == "" {
+		msg = "provider AI gagal merespons"
+	}
+	return &Error{Kind: KindBadGateway, Message: msg}
+}
+
 // Wrap attaches a cause for logging without changing the client-facing message.
 func Wrap(err error, msg string) *Error {
 	return &Error{Kind: KindBadRequest, Message: msg, Cause: err}
@@ -81,6 +99,10 @@ func WriteError(w http.ResponseWriter, err error) {
 		Fail(w, http.StatusUnprocessableEntity, apiErr.Message, apiErr.Fields)
 	case KindTooMany:
 		Fail(w, http.StatusTooManyRequests, apiErr.Message, apiErr.Fields)
+	case KindPaymentRequired:
+		Fail(w, http.StatusPaymentRequired, apiErr.Message, apiErr.Fields)
+	case KindBadGateway:
+		Fail(w, http.StatusBadGateway, apiErr.Message, apiErr.Fields)
 	default:
 		Fail(w, http.StatusInternalServerError, "terjadi kesalahan pada server", nil)
 	}

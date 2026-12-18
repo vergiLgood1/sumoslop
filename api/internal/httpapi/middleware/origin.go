@@ -66,5 +66,7 @@ func isMutating(method string) bool {
 }
 
 func isPublicPath(path string) bool {
-	return strings.HasPrefix(path, "/api/v1/webhooks/") || strings.HasPrefix(path, "/sandbox/")
+	return strings.HasPrefix(path, "/api/v1/webhooks/") ||
+		strings.HasPrefix(path, "/sandbox/") ||
+		strings.HasPrefix(path, "/v1/")
 }

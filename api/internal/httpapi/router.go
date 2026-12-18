@@ -26,6 +26,8 @@ type Deps struct {
 	Product        *handlers.Product
 	Dashboard      *handlers.Dashboard
 	Users          *handlers.Users
+	AI             *handlers.AI
+	Gateway        *handlers.Gateway
 }
 
 // NewRouter wires every route the API exposes.
@@ -43,6 +45,11 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.Sandbox != nil {
 		r.Get("/sandbox/pay/*", deps.Sandbox.Pay)
 		r.Post("/sandbox/pay/*", deps.Sandbox.Complete)
+	}
+
+	if deps.Gateway != nil {
+		r.Get("/v1/models", deps.Gateway.Models)
+		r.Post("/v1/chat/completions", deps.Gateway.Chat)
 	}
 
 	r.Get("/healthz", handlers.Health(deps.Health).ServeHTTP)
@@ -80,6 +87,15 @@ func NewRouter(deps Deps) http.Handler {
 			}
 			if deps.Dashboard != nil {
 				r.Get("/dashboard/summary", deps.Dashboard.Summary)
+			}
+			if deps.AI != nil {
+				r.Get("/ai/models", deps.AI.Models)
+				r.Get("/ai/keys", deps.AI.ListKeys)
+				r.Post("/ai/keys", deps.AI.CreateKey)
+				r.Post("/ai/keys/{id}/rotate", deps.AI.RotateKey)
+				r.Delete("/ai/keys/{id}", deps.AI.RevokeKey)
+				r.Get("/ai/usage", deps.AI.Usage)
+				r.Post("/ai/playground/chat", deps.AI.Playground)
 			}
 
 			if deps.Product != nil || deps.Users != nil {

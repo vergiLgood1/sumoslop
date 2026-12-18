@@ -53,6 +53,27 @@ func TestOriginSkipsWebhookAndSafeMethods(t *testing.T) {
 	}
 }
 
+func TestOriginSkipsGatewayBearerRoutes(t *testing.T) {
+	h := Origin([]string{"http://localhost:5173"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	req.Header.Set("Origin", "http://evil.test")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/ai/keys", nil)
+	req.Header.Set("Origin", "http://evil.test")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("console route code=%d", rec.Code)
+	}
+}
+
 func TestOriginAllowsNonBrowserClient(t *testing.T) {
 	h := Origin([]string{"http://localhost:5173"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

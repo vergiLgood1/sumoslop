@@ -45,3 +45,22 @@ func TestWriteErrorNotFoundIs404(t *testing.T) {
 		t.Fatalf("code=%d", rec.Code)
 	}
 }
+
+func TestWriteErrorPaymentRequiredIs402(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteError(rec, PaymentRequired(""))
+	if rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("code=%d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "saldo tidak mencukupi") {
+		t.Fatalf("body=%s", rec.Body)
+	}
+}
+
+func TestWriteErrorBadGatewayIs502(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteError(rec, BadGateway(""))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("code=%d", rec.Code)
+	}
+}

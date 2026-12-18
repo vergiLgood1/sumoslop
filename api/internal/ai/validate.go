@@ -18,7 +18,7 @@ func ValidateChatInput(m Model, in ChatInput) error {
 	if len(in.Messages) < 1 || len(in.Messages) > 100 {
 		return validation(CodeInvalidRequest, "messages", "messages harus berisi 1 sampai 100 item")
 	}
-	for i, msg := range in.Messages {
+	for _, msg := range in.Messages {
 		switch msg.Role {
 		case "system", "user", "assistant":
 		default:
@@ -31,7 +31,6 @@ func ValidateChatInput(m Model, in ChatInput) error {
 				Fields:  map[string]string{"messages": "content pesan tidak boleh kosong"},
 			}
 		}
-		_ = i
 	}
 	if in.MaxTokens != nil {
 		if *in.MaxTokens < 1 || *in.MaxTokens > m.MaxOutputTokens {

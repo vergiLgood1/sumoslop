@@ -58,16 +58,17 @@ func (e *ValidationError) Error() string {
 
 // Model is a public catalog entry with IDR pricing per million tokens.
 type Model struct {
-	ID               string `json:"id"`
-	DisplayName      string `json:"display_name"`
-	Description      string `json:"description"`
-	UpstreamModel    string `json:"-"`
-	ContextWindow    int    `json:"context_window"`
-	MaxOutputTokens  int    `json:"max_output_tokens"`
-	InputPricePer1M  int64  `json:"input_price_per_1m"`
-	OutputPricePer1M int64  `json:"output_price_per_1m"`
-	Currency         string `json:"currency"`
-	IsActive         bool   `json:"is_active"`
+	ID               string    `json:"id"`
+	DisplayName      string    `json:"display_name"`
+	Description      string    `json:"description"`
+	UpstreamModel    string    `json:"-"`
+	ContextWindow    int       `json:"context_window"`
+	MaxOutputTokens  int       `json:"max_output_tokens"`
+	InputPricePer1M  int64     `json:"input_price_per_1m"`
+	OutputPricePer1M int64     `json:"output_price_per_1m"`
+	Currency         string    `json:"currency"`
+	IsActive         bool      `json:"is_active"`
+	CreatedAt        time.Time `json:"-"`
 }
 
 // APIKey is the safe representation of a stored key. Raw keys are never stored.
