@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS ai_usage;
+DROP TABLE IF EXISTS ai_api_keys;
+DROP TABLE IF EXISTS ai_models;

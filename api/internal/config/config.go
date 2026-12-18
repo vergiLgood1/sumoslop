@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -32,6 +33,11 @@ type Config struct {
 	SumopodWebhookToken  string
 	SumopodSuccessURL    string
 	SumopodCancelURL     string
+
+	AIProvider           string
+	SumopodAIAPIKey      string
+	SumopodAIBaseURL     string
+	AIRateLimitPerMinute int
 
 	// BootstrapAdminEmail and BootstrapAdminPassword create or promote an admin on
 	// startup. Both empty means the step is skipped; the CLI remains for local use.
@@ -73,6 +79,10 @@ func Load() (Config, error) {
 		SumopodSuccessURL:    strings.TrimSpace(env("SUMOPOD_PAYMENT_SUCCESS_URL", "")),
 		SumopodCancelURL:     strings.TrimSpace(env("SUMOPOD_PAYMENT_CANCEL_URL", "")),
 
+		AIProvider:       env("AI_PROVIDER", "fake"),
+		SumopodAIAPIKey:  strings.TrimSpace(env("SUMOPOD_AI_API_KEY", "")),
+		SumopodAIBaseURL: strings.TrimRight(strings.TrimSpace(env("SUMOPOD_AI_BASE_URL", "https://ai.sumopod.com/v1")), "/"),
+
 		BootstrapAdminEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL"))),
 		BootstrapAdminPassword: os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
 		BootstrapAdminName:     env("BOOTSTRAP_ADMIN_NAME", "Admin"),
@@ -83,6 +93,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("SESSION_TTL: %w", err)
 	}
 	cfg.SessionTTL = ttl
+
+	aiLimit, err := strconv.Atoi(env("AI_RATE_LIMIT_PER_MINUTE", "60"))
+	if err != nil || aiLimit < 0 {
+		return Config{}, fmt.Errorf("AI_RATE_LIMIT_PER_MINUTE: must be an integer >= 0")
+	}
+	cfg.AIRateLimitPerMinute = aiLimit
 
 	var invalid []string
 	switch cfg.SessionSameSite {
@@ -118,6 +134,17 @@ func Load() (Config, error) {
 			invalid = append(invalid, "SUMOPOD_PAYMENT_WEBHOOK_SECRET")
 		}
 	}
+	switch cfg.AIProvider {
+	case "fake", "sumopod":
+	default:
+		invalid = append(invalid, fmt.Sprintf("AI_PROVIDER=%q", cfg.AIProvider))
+	}
+	if cfg.AIProvider == "sumopod" {
+		u, err := parseHTTPURL(cfg.SumopodAIBaseURL)
+		if err != nil || (cfg.AppEnv == "production" && u.Scheme != "https") {
+			invalid = append(invalid, "SUMOPOD_AI_BASE_URL")
+		}
+	}
 	if len(invalid) > 0 {
 		return Config{}, fmt.Errorf("invalid env: %s", strings.Join(invalid, ", "))
 	}
@@ -139,6 +166,9 @@ func Load() (Config, error) {
 		if cfg.SumopodWebhookSecret == "" && cfg.SumopodWebhookToken == "" {
 			missing = append(missing, "SUMOPOD_PAYMENT_WEBHOOK_SECRET or SUMOPOD_PAYMENT_WEBHOOK_TOKEN")
 		}
+	}
+	if cfg.AIProvider == "sumopod" && cfg.SumopodAIAPIKey == "" {
+		missing = append(missing, "SUMOPOD_AI_API_KEY")
 	}
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("missing required env: %s", strings.Join(missing, ", "))

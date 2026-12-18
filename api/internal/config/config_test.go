@@ -242,6 +242,92 @@ func TestLoadSumopodRequiresHTTPSInProduction(t *testing.T) {
 	}
 }
 
+func TestLoadAIDefaults(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AI_PROVIDER", "")
+	t.Setenv("SUMOPOD_AI_BASE_URL", "")
+	t.Setenv("AI_RATE_LIMIT_PER_MINUTE", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AIProvider != "fake" {
+		t.Fatalf("provider = %q", cfg.AIProvider)
+	}
+	if cfg.SumopodAIBaseURL != "https://ai.sumopod.com/v1" {
+		t.Fatalf("base url = %q", cfg.SumopodAIBaseURL)
+	}
+	if cfg.AIRateLimitPerMinute != 60 {
+		t.Fatalf("limit = %d", cfg.AIRateLimitPerMinute)
+	}
+}
+
+func TestLoadRejectsUnknownAIProvider(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AI_PROVIDER", "openai")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error for unknown AI provider")
+	}
+}
+
+func TestLoadSumopodAIRequiresAPIKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AI_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_AI_API_KEY", "")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error without AI API key")
+	}
+}
+
+func TestLoadSumopodAIRequiresHTTPSInProduction(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("ALLOWED_ORIGINS", "https://app.example.com")
+	t.Setenv("PAYMENT_WEBHOOK_SECRET", "a-real-secret")
+	t.Setenv("AI_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_AI_API_KEY", "key")
+	t.Setenv("SUMOPOD_AI_BASE_URL", "http://ai.sumopod.com/v1")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error for http AI base url in production")
+	}
+}
+
+func TestLoadRejectsInvalidAIRateLimit(t *testing.T) {
+	for _, raw := range []string{"-1", "abc"} {
+		t.Setenv("DATABASE_URL", "postgres://x")
+		t.Setenv("AI_RATE_LIMIT_PER_MINUTE", raw)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected error for AI_RATE_LIMIT_PER_MINUTE=%q", raw)
+		}
+	}
+}
+
+func TestLoadAllowsZeroAIRateLimit(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AI_RATE_LIMIT_PER_MINUTE", "0")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AIRateLimitPerMinute != 0 {
+		t.Fatalf("limit = %d", cfg.AIRateLimitPerMinute)
+	}
+}
+
+func TestLoadTrimsSumopodAIConfig(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AI_PROVIDER", "sumopod")
+	t.Setenv("SUMOPOD_AI_API_KEY", " key ")
+	t.Setenv("SUMOPOD_AI_BASE_URL", " https://ai.example.com/v1/ ")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SumopodAIAPIKey != "key" || cfg.SumopodAIBaseURL != "https://ai.example.com/v1" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+}
+
 func TestLoadRejectsHalfBootstrap(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "admin@example.com")
