@@ -930,3 +930,23 @@ Executed 2026-12-19 on local Linux with Docker daemon reachable at `/var/run/doc
   passed.
 - Integration tests truncate `ai_models` and `container_templates` in the local dev DB;
   both catalogs were reseeded from migration seed SQL before the manual smoke.
+
+### Post-review hardening
+
+A fresh-context final review found and the implementation fixed:
+
+- Create now holds the per-deployment advisory lock across runtime work and finalize,
+  re-checks the row inside the lock, persists `container_id` immediately after runtime
+  create, and checks `RowsAffected` on finalize so a racing delete cannot leave an
+  untracked running container or bypass quota.
+- `Start`/`Stop` verify runtime state with `Inspect` before trusting stored
+  `running`/`stopped` status for idempotent returns.
+- Docker context deadline/cancel errors map to `runtime_error`, not
+  `runtime_unavailable`.
+- Lifecycle operations reuse the lock connection for reads/transactions instead of
+  acquiring a second pooled connection, avoiding pool starvation under concurrency.
+- Regression tests cover create/delete serialization, early `container_id`
+  persistence, stale status reconciliation, and context error mapping.
+
+Re-ran backend unit/integration/vet, frontend test/typecheck/build, real Docker smoke,
+and `503 runtime_unavailable` smoke after these fixes; all passed.

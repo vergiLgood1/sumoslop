@@ -188,6 +188,111 @@ func TestCreateRuntimeFailureCleansUp(t *testing.T) {
 	}
 }
 
+func TestCreatePersistsContainerIDBeforeStart(t *testing.T) {
+	rt := newFakeRuntime()
+	rt.createID = "cid-early"
+	rt.startEntered = make(chan struct{})
+	rt.startRelease = make(chan struct{})
+	svc, pool, userID, _ := newContainerFixture(t, 3, rt)
+	ctx := context.Background()
+
+	type result struct {
+		d   Deployment
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		d, err := svc.Create(ctx, userID, CreateInput{Name: "web-early", TemplateID: "nginx"})
+		done <- result{d, err}
+	}()
+	select {
+	case <-rt.startEntered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("create did not reach Start")
+	}
+
+	var containerID string
+	if err := pool.QueryRow(ctx, `SELECT container_id FROM containers WHERE name='web-early'`).Scan(&containerID); err != nil {
+		t.Fatal(err)
+	}
+	if containerID != "cid-early" {
+		t.Fatalf("container_id during Start = %q, want cid-early", containerID)
+	}
+	close(rt.startRelease)
+
+	select {
+	case res := <-done:
+		if res.err != nil || res.d.Status != StatusRunning {
+			t.Fatalf("create result = %+v err=%v", res.d, res.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("create did not finish")
+	}
+}
+
+func TestCreateSerializesWithDelete(t *testing.T) {
+	rt := newFakeRuntime()
+	rt.createID = "cid-race"
+	rt.ensureEntered = make(chan struct{})
+	rt.ensureRelease = make(chan struct{})
+	svc, pool, userID, _ := newContainerFixture(t, 3, rt)
+	ctx := context.Background()
+
+	type result struct {
+		d   Deployment
+		err error
+	}
+	createDone := make(chan result, 1)
+	go func() {
+		d, err := svc.Create(ctx, userID, CreateInput{Name: "web-race", TemplateID: "nginx"})
+		createDone <- result{d, err}
+	}()
+	select {
+	case <-rt.ensureEntered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("create did not reach runtime")
+	}
+
+	var id uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT id FROM containers WHERE user_id=$1 AND name='web-race'`, userID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	deleteDone := make(chan error, 1)
+	go func() {
+		deleteDone <- svc.Delete(ctx, userID, id)
+	}()
+	select {
+	case err := <-deleteDone:
+		t.Fatalf("delete finished before create released lock: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(rt.ensureRelease)
+
+	select {
+	case res := <-createDone:
+		if res.err != nil || res.d.ID != id || res.d.Status != StatusRunning {
+			t.Fatalf("create result = %+v err=%v", res.d, res.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("create did not finish")
+	}
+	select {
+	case err := <-deleteDone:
+		if err != nil {
+			t.Fatalf("delete err = %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("delete did not finish after create")
+	}
+	removeIDs := rt.RemoveIDs()
+	if len(removeIDs) != 1 || removeIDs[0] != "cid-race" {
+		t.Fatalf("removed = %v, want [cid-race]", removeIDs)
+	}
+	if _, err := getDeploymentForUser(ctx, pool, userID, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("row after delete err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestCreateQuotaAndConcurrent(t *testing.T) {
 	t.Run("sequential quota", func(t *testing.T) {
 		rt := newFakeRuntime()

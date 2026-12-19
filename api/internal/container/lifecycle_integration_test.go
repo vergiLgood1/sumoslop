@@ -82,6 +82,7 @@ func TestStartStopRestartIdempotentAndAudit(t *testing.T) {
 		t.Fatalf("calls after start = %v", rt.Calls())
 	}
 
+	rt.inspectInfo = RuntimeInfo{Running: true, Status: "running"}
 	again, err := svc.Start(ctx, userID, d.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -89,8 +90,8 @@ func TestStartStopRestartIdempotentAndAudit(t *testing.T) {
 	if again.Status != StatusRunning || !again.StartedAt.Equal(*started.StartedAt) {
 		t.Fatalf("idempotent start = %+v, first = %+v", again, started)
 	}
-	if len(rt.Calls()) != 1 {
-		t.Fatalf("idempotent start called runtime: %v", rt.Calls())
+	if calls := rt.Calls(); len(calls) != 2 || calls[0] != "Start" || calls[1] != "Inspect" {
+		t.Fatalf("idempotent start calls = %v", calls)
 	}
 
 	stopped, err := svc.Stop(ctx, userID, d.ID)
@@ -100,16 +101,20 @@ func TestStartStopRestartIdempotentAndAudit(t *testing.T) {
 	if stopped.Status != StatusStopped || stopped.StoppedAt == nil {
 		t.Fatalf("stopped = %+v", stopped)
 	}
-	if len(rt.Calls()) != 2 || rt.Calls()[1] != "Stop" {
-		t.Fatalf("calls after stop = %v", rt.Calls())
+	if calls := rt.Calls(); len(calls) != 3 || calls[2] != "Stop" {
+		t.Fatalf("calls after stop = %v", calls)
 	}
 
+	rt.inspectInfo = RuntimeInfo{Running: false, Status: "exited"}
 	againStopped, err := svc.Stop(ctx, userID, d.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if againStopped.Status != StatusStopped || len(rt.Calls()) != 2 {
-		t.Fatalf("idempotent stop = %+v calls = %v", againStopped, rt.Calls())
+	if againStopped.Status != StatusStopped {
+		t.Fatalf("idempotent stop = %+v", againStopped)
+	}
+	if calls := rt.Calls(); len(calls) != 4 || calls[3] != "Inspect" {
+		t.Fatalf("idempotent stop calls = %v", calls)
 	}
 
 	if _, err := pool.Exec(ctx, `UPDATE containers SET status='failed', failure_code='start_failed' WHERE id=$1`, d.ID); err != nil {
@@ -124,7 +129,7 @@ func TestStartStopRestartIdempotentAndAudit(t *testing.T) {
 		t.Fatalf("restarted = %+v", restarted)
 	}
 	calls := rt.Calls()
-	if len(calls) != 3 || calls[2] != "Restart" {
+	if len(calls) != 5 || calls[4] != "Restart" {
 		t.Fatalf("calls after restart = %v", calls)
 	}
 
@@ -136,6 +141,34 @@ func TestStartStopRestartIdempotentAndAudit(t *testing.T) {
 	}
 	if got := auditCount(t, pool, "container.restarted", d.ID); got != 1 {
 		t.Fatalf("restarted audit = %d", got)
+	}
+}
+
+func TestStartReconcilesStaleRunningStatus(t *testing.T) {
+	rt := newFakeRuntime()
+	rt.inspectInfo = RuntimeInfo{Running: false, Status: "exited"}
+	svc, pool, userID, _ := newContainerFixture(t, 3, rt)
+	ctx := context.Background()
+
+	d := seedDeployment(t, pool, userID, "web-stale-run", StatusRunning, strPtr("cid-stale-run"))
+	started, err := svc.Start(ctx, userID, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Status != StatusRunning || started.StartedAt == nil {
+		t.Fatalf("started = %+v", started)
+	}
+	if calls := rt.Calls(); len(calls) != 2 || calls[0] != "Inspect" || calls[1] != "Start" {
+		t.Fatalf("calls = %v, want [Inspect Start]", calls)
+	}
+
+	rt.inspectErr = ErrRuntimeMissing
+	if _, err := svc.Start(ctx, userID, d.ID); !errors.Is(err, ErrContainerUnavailable) {
+		t.Fatalf("start missing err = %v, want ErrContainerUnavailable", err)
+	}
+	status, failure, _, _ := deploymentState(t, pool, d.ID)
+	if status != StatusFailed || failure != FailureRuntimeMissing {
+		t.Fatalf("state = %s/%s, want failed/runtime_missing", status, failure)
 	}
 }
 

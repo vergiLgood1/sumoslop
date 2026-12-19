@@ -1,6 +1,7 @@
 package container
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"syscall"
@@ -122,6 +123,8 @@ func TestNormalizeRuntimeError(t *testing.T) {
 		{"unavailable", errdefs.Unavailable(errors.New("daemon unavailable")), ErrRuntimeUnavailable},
 		{"connection failed", dockerclient.ErrorConnectionFailed("unix:///missing.sock"), ErrRuntimeUnavailable},
 		{"connection refused", fmt.Errorf("dial unix: %w", syscall.ECONNREFUSED), ErrRuntimeUnavailable},
+		{"deadline exceeded", fmt.Errorf("request: %w", context.DeadlineExceeded), ErrRuntimeError},
+		{"canceled", fmt.Errorf("request: %w", context.Canceled), ErrRuntimeError},
 		{"other", errors.New("boom secret detail"), ErrRuntimeError},
 	}
 	for _, tc := range cases {
