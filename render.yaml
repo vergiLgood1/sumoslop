@@ -16,6 +16,9 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
+    # Container deployment endpoints require a Docker daemon. Render free provides none,
+    # so those endpoints return 503 runtime_unavailable while the rest of the API works.
+    # Use a host/VPS with Docker for real container deployments.
     # Wait for the CI checks on the pushed commit before deploying.
     autoDeployTrigger: checksPass
     envVars:

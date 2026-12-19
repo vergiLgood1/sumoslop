@@ -5,10 +5,13 @@ A fullstack recreation of the Sumopod cloud console, built as an internship tech
 **Scope:** the P0 flows run end to end against PostgreSQL and Valkey. The P1 AI
 Marketplace runs end to end against the wallet and a fake upstream provider by
 default; the Sumopod AI adapter is implemented and tested against a local fake HTTP
-server. Kanban, chat, the legacy AI chat demo, forms and element galleries are carried
-over as local demos with no backend. The local sandbox payment provider is the default.
-The Sumopod Managed Payment adapter is implemented and tested against a fake Sumopod
-server; it has not run against hosted Sumopod yet because no API key was available.
+server. The P1 Container Deployment feature runs real Docker containers through the
+Docker Engine API; it requires a reachable Docker daemon and returns
+`503 runtime_unavailable` where none exists (Render free). Kanban, chat, the legacy AI
+chat demo, forms and element galleries are carried over as local demos with no
+backend. The local sandbox payment provider is the default. The Sumopod Managed
+Payment adapter is implemented and tested against a fake Sumopod server; it has not
+run against hosted Sumopod yet because no API key was available.
 
 ## Contents
 
@@ -58,6 +61,7 @@ api/
   internal/user/      profiles, admin mutations
   internal/wallet/    balance and ledger
   internal/payment/   top-ups, providers, webhook, sandbox page
+  internal/container/ templates, Docker runtime adapter, lifecycle, reconcile
   internal/product/   catalogue CRUD, filtering, sorting
   internal/dashboard/ overview aggregates
   internal/audit/     audit log writer
@@ -156,6 +160,27 @@ To use the hosted Sumopod AI upstream instead, set `AI_PROVIDER=sumopod` and
 `SUMOPOD_AI_API_KEY` (optionally `SUMOPOD_AI_BASE_URL`). The adapter is tested only
 against a local fake HTTP server, not the hosted endpoint.
 
+### Try container deployments locally
+
+Local Compose mounts `/var/run/docker.sock` into the API container. Export the socket's
+group id first so the API process can reach Docker:
+
+```bash
+export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
+cd api && docker compose up -d --build
+```
+
+Sign in to the console and open **Container > Deployments** or **Templates**. The
+seeded templates are `nginx` (HTTP on port 80), `redis` (port 6379) and `worker`
+(Alpine sleep loop, no port). Create a deployment and the API pulls the image, starts
+a hardened container, publishes an ephemeral host port on `127.0.0.1`, and returns an
+`access_url` built from `CONTAINER_PUBLIC_HOST` (default `localhost`). Start, stop,
+restart and delete act on the real container; reads reconcile status with Docker.
+Limits are 250–2000 mCPU, 128–2048 MB memory, and 3 deployments per user by default.
+Compose and env details are in [`docs/deploy.md`](docs/deploy.md#container-deployments-and-docker).
+Render's free tier has no Docker daemon, so container endpoints there return
+`503 runtime_unavailable` while the rest of the API works.
+
 The full runbook, including environment variables, smoke tests, free tier caveats and a Cloudflare Pages variant for the console, is in [`docs/deploy.md`](docs/deploy.md). Two settings are easy to get wrong:
 
 - `ALLOWED_ORIGINS` must list the exact console origin, with scheme and no trailing slash.
@@ -235,6 +260,7 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 | Settings and profile | Implemented | Profile and password forms backed by `/me` |
 | AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, Sumopod adapter tested against fake server |
 | Overview ledger `usage` entries | Implemented | AI debits use `kind=usage` and the `Pemakaian` label; wallet and summary return available balance minus active holds |
+| Container Deployment | Implemented | Seeded allowlisted templates, real Docker containers via Engine API (`DOCKER_HOST`/Unix socket), create/start/stop/restart/delete, status reconcile, CPU/memory limits and per-user quota, console list/create/detail/templates; needs a Docker host, returns `503 runtime_unavailable` on Render free |
 | Kanban, chat, legacy AI chat, forms, galleries | Demo only | Local state and scripted data, no backend lifecycle |
 
 ## Known gaps
@@ -251,6 +277,11 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 - Single tenant: no organization membership, invitations or roles below `admin`.
 - Deployment has no post-deploy smoke test. CI verifies the image locally and Render waits for those checks, but nothing probes the live URL after a deploy. The manual checks are in [`docs/deploy.md`](docs/deploy.md).
 - The Blueprint targets Render's free tier. That tier sleeps on idle and its PostgreSQL expires after 30 days, which is fine for a review window and not for long-lived hosting.
+- Render's free tier has no Docker daemon. Container deployment endpoints return
+  `503 runtime_unavailable` there; the API stays healthy and the rest of the console
+  works. Real container deployments require a host or VPS with Docker, and the Compose
+  socket mount gives that API process host-level Docker control. See
+  [`docs/deploy.md#container-deployments-and-docker`](docs/deploy.md#container-deployments-and-docker).
 
 ## Reference material
 

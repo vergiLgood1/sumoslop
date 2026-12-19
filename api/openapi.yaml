@@ -47,6 +47,8 @@ tags:
     description: Signed provider callbacks. Called by the payment provider, not by the browser.
   - name: AI
     description: Console AI Marketplace endpoints. Session cookie auth, envelope responses.
+  - name: containers
+    description: Console Container Deployment endpoints. Session cookie auth, envelope responses.
   - name: Gateway
     description: OpenAI-compatible gateway. Bearer API key auth, OpenAI response shapes and no envelope.
 paths:
@@ -946,6 +948,267 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
+  /api/v1/container-templates:
+    get:
+      tags: [containers]
+      summary: List active allowlisted container templates
+      responses:
+        '200':
+          description: Active container templates.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ContainerTemplate' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/containers:
+    get:
+      tags: [containers]
+      summary: List my container deployments
+      description: |
+        Returns deployments owned by the caller, newest first. Reads reconcile each
+        deployment with the Docker runtime and update stale status before answering.
+      responses:
+        '200':
+          description: Caller's container deployments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ContainerDeployment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [containers]
+      summary: Create and start a container deployment
+      description: |
+        Pulls the allowlisted template image, creates a hardened container, starts it,
+        and returns the running deployment. `cpu_millis` and `memory_mb` default to the
+        template values when omitted. Returns `503` when the Docker daemon is unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContainerCreateRequest' }
+            examples:
+              nginx:
+                value:
+                  name: web-saya
+                  template_id: nginx
+                  cpu_millis: 500
+                  memory_mb: 256
+      responses:
+        '201':
+          description: Deployment created and started.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContainerDeployment' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Name already used by the caller, or per-user deployment limit reached. `errors.code` is `name_taken` or `container_limit_reached`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '502':
+          description: Docker runtime operation failed (`errors.code=runtime_error`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: Docker runtime unavailable (`errors.code=runtime_unavailable`). On Render free there is no Docker daemon.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/containers/{id}:
+    get:
+      tags: [containers]
+      summary: Get one container deployment
+      description: Reconciles the deployment with the Docker runtime before returning it. Another account's deployment returns `404`.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Caller's deployment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContainerDeployment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [containers]
+      summary: Delete a container deployment
+      description: Removes the runtime container (ignoring a container already missing) and the deployment row, then writes an audit entry.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Deployment deleted.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContainerDeleteResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Docker runtime operation failed (`errors.code=runtime_error`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: Docker runtime unavailable (`errors.code=runtime_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/containers/{id}/start:
+    post:
+      tags: [containers]
+      summary: Start a stopped container deployment
+      description: Idempotent when already running. A missing runtime container marks the row failed with `runtime_missing`.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Updated deployment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContainerDeployment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Container is not available in the runtime (`errors.code=container_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '502':
+          description: Docker runtime operation failed (`errors.code=runtime_error`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: Docker runtime unavailable (`errors.code=runtime_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/containers/{id}/stop:
+    post:
+      tags: [containers]
+      summary: Stop a container deployment
+      description: Idempotent when already stopped. The row stays until deleted.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Updated deployment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContainerDeployment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Container is not available in the runtime (`errors.code=container_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '502':
+          description: Docker runtime operation failed (`errors.code=runtime_error`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: Docker runtime unavailable (`errors.code=runtime_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /api/v1/containers/{id}/restart:
+    post:
+      tags: [containers]
+      summary: Restart a container deployment
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Updated deployment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContainerDeployment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Container is not available in the runtime (`errors.code=container_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '502':
+          description: Docker runtime operation failed (`errors.code=runtime_error`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: Docker runtime unavailable (`errors.code=runtime_unavailable`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
   /v1/models:
     get:
       tags: [Gateway]
@@ -1364,6 +1627,70 @@ components:
           enum: [upstream_error, invalid_usage, context_length_exceeded, hold_expired, insufficient_balance, null]
         created_at: { type: string, format: date-time }
         completed_at: { type: [string, 'null'], format: date-time }
+    ContainerTemplate:
+      type: object
+      properties:
+        id: { type: string, example: nginx }
+        display_name: { type: string, example: Nginx Web Server }
+        description: { type: string }
+        image: { type: string, example: 'nginx:1.27-alpine' }
+        container_port: { type: [integer, 'null'], example: 80 }
+        default_cpu_millis: { type: integer, example: 250 }
+        default_memory_mb: { type: integer, example: 128 }
+        is_active: { type: boolean, example: true }
+    ContainerDeployment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: web-saya }
+        template_id: { type: string, example: nginx }
+        template_display_name: { type: string, example: Nginx Web Server }
+        image: { type: string, example: 'nginx:1.27-alpine' }
+        status: { type: string, enum: [creating, running, stopped, failed] }
+        failure_code:
+          type: [string, 'null']
+          enum: [runtime_unavailable, create_failed, start_failed, stop_failed, restart_failed, runtime_missing, container_exited, create_interrupted, null]
+        cpu_millis: { type: integer, example: 500 }
+        memory_mb: { type: integer, example: 256 }
+        container_port: { type: [integer, 'null'], example: 80 }
+        host_port: { type: [integer, 'null'], example: 18080 }
+        access_url:
+          type: [string, 'null']
+          format: uri
+          description: Public URL built from `CONTAINER_PUBLIC_HOST` and the published host port. Null when the template has no port or `host_port` is not known yet.
+          example: 'http://localhost:18080'
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        stopped_at: { type: [string, 'null'], format: date-time }
+    ContainerCreateRequest:
+      type: object
+      required: [name, template_id]
+      properties:
+        name:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'
+          description: 3 to 40 lowercase letters, digits, or hyphens; must start and end with a letter or digit.
+          example: web-saya
+        template_id: { type: string, example: nginx }
+        cpu_millis:
+          type: integer
+          minimum: 250
+          maximum: 2000
+          description: Optional. Defaults to the template's `default_cpu_millis`.
+          example: 500
+        memory_mb:
+          type: integer
+          minimum: 128
+          maximum: 2048
+          description: Optional. Defaults to the template's `default_memory_mb`.
+          example: 256
+    ContainerDeleteResponse:
+      type: object
+      required: [id, deleted]
+      properties:
+        id: { type: string, format: uuid }
+        deleted: { type: boolean, example: true }
     ChatMessage:
       type: object
       required: [role, content]

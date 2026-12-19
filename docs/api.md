@@ -14,6 +14,7 @@ Machine-readable contract: [`api/openapi.yaml`](../api/openapi.yaml).
 - [First admin](#first-admin)
 - [The full flow in curl](#the-full-flow-in-curl)
 - [AI Marketplace and gateway](#ai-marketplace-and-gateway)
+- [Container Deployment](#container-deployment)
 - [Webhook contract](#webhook-contract)
 - [Payment providers](#payment-providers)
 - [Known gaps](#known-gaps)
@@ -95,10 +96,12 @@ them server-to-server and authenticate by signature instead.
 | `401`  | No session, expired session, revoked session, bad credentials.    |
 | `403`  | Signed in but not allowed, or a foreign `Origin` on a mutation.   |
 | `404`  | Missing row, or a row owned by another account.                   |
-| `409`  | Duplicate email, self-suspend, last-admin demotion, amount mismatch. |
+| `409`  | Duplicate email, self-suspend, last-admin demotion, amount mismatch, duplicate container name, container quota reached, container unavailable. |
 | `422`  | Field-level validation. `errors` lists the offending fields.      |
 | `429`  | Rate limit. Honour `Retry-After`.                                 |
 | `500`  | Unexpected failure. Message is always generic.                    |
+| `502`  | Docker runtime operation failed (`errors.code=runtime_error`).    |
+| `503`  | Docker runtime unavailable (`errors.code=runtime_unavailable`), or readiness failed. |
 
 Two deliberate choices:
 
@@ -139,6 +142,10 @@ missing.
 | `SUMOPOD_AI_API_KEY`    | —                                                | **Required** for `AI_PROVIDER=sumopod`. Sent to the upstream model provider. |
 | `SUMOPOD_AI_BASE_URL`   | `https://ai.sumopod.com/v1`                      | Upstream base URL. Must be absolute `http` or `https`; `https` is required when `APP_ENV=production`. |
 | `AI_RATE_LIMIT_PER_MINUTE` | `60`                                          | Requests per minute per API key and per playground user. `0` disables limiting. |
+| `DOCKER_HOST`           | `unix:///var/run/docker.sock`                     | Docker Engine endpoint for container deployments. A remote TLS daemon is not supported. |
+| `CONTAINER_BIND_HOST`   | `127.0.0.1`                                       | Host IP used when publishing a container port. Use `0.0.0.0` only when containers must be reachable from outside the host. |
+| `CONTAINER_PUBLIC_HOST` | `localhost`                                       | Host shown in the deployment `access_url` response. |
+| `CONTAINER_MAX_PER_USER`| `3`                                               | Maximum deployments per user. Must be an integer of at least 1. |
 
 ## Running locally
 
@@ -311,6 +318,69 @@ Billing rules:
 `AI_PROVIDER=fake` (default) answers locally with deterministic text for tests and
 demos. `AI_PROVIDER=sumopod` forwards to `SUMOPOD_AI_BASE_URL` using
 `SUMOPOD_AI_API_KEY`.
+
+## Container Deployment
+
+Container deployments are real Docker containers driven through the Docker Engine API
+over `DOCKER_HOST` (the default Unix socket is `/var/run/docker.sock`). The API stays
+up when the Docker daemon is unavailable; every container endpoint then returns
+`503` with `errors.code=runtime_unavailable` while the rest of the API keeps working.
+
+Templates are allowlisted rows in `container_templates`:
+
+| `id` | Display name | Image | Port | Default CPU / memory |
+| ---- | ------------ | ----- | ---- | -------------------- |
+| `nginx` | Nginx Web Server | `nginx:1.27-alpine` | 80/TCP | 250 mCPU / 128 MB |
+| `redis` | Redis Cache | `redis:7-alpine` | 6379/TCP | 250 mCPU / 128 MB |
+| `worker` | Alpine Worker | `alpine:3.20` | none | 250 mCPU / 128 MB |
+
+Users choose a template and name (`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`), optionally
+overriding `cpu_millis` (250–2000) and `memory_mb` (128–2048). The default per-user
+limit is 3 deployments (`CONTAINER_MAX_PER_USER`). Containers run without privileges,
+with `no-new-privileges`, `PidsLimit=128`, `MemorySwap=Memory`, no host bind mounts, no
+Docker socket inside the workload, and no `AutoRemove`. Published ports bind to
+`CONTAINER_BIND_HOST` (loopback by default) on an ephemeral host port; `access_url`
+is built from `CONTAINER_PUBLIC_HOST` and that port once `host_port` is known, and is
+`null` for templates without a port.
+
+Lifecycle is synchronous: create pulls the image (if needed), creates the container,
+starts it, and returns `201`; start, stop and restart return the updated deployment;
+delete removes the runtime container and the row. List and detail reads reconcile each
+row with Docker so a crashed or removed container becomes `failed` instead of lying
+about its status. Status values are `creating`, `running`, `stopped`, and `failed`.
+Failure codes are `runtime_unavailable`, `create_failed`, `start_failed`, `stop_failed`,
+`restart_failed`, `runtime_missing`, `container_exited`, and `create_interrupted`.
+Another account's deployment always returns `404`. Duplicate names return `409`
+`errors.code=name_taken`; quota returns `409` with `errors.code=container_limit_reached`.
+Names and limits are validated with `422`.
+
+```bash
+# List templates
+curl -s -b jar.txt "$BASE/api/v1/container-templates"
+
+# Create and start an nginx deployment
+curl -s -b jar.txt -X POST "$BASE/api/v1/containers" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"web-saya","template_id":"nginx","cpu_millis":500,"memory_mb":256}' | tee deploy.json
+ID=$(python3 -c "import json;print(json.load(open('deploy.json'))['data']['id'])")
+
+# List and inspect; status reconciles lazily with Docker
+curl -s -b jar.txt "$BASE/api/v1/containers"
+curl -s -b jar.txt "$BASE/api/v1/containers/$ID"
+
+# Lifecycle
+curl -s -b jar.txt -X POST "$BASE/api/v1/containers/$ID/stop"
+curl -s -b jar.txt -X POST "$BASE/api/v1/containers/$ID/start"
+curl -s -b jar.txt -X POST "$BASE/api/v1/containers/$ID/restart"
+
+# Delete; response is {"id":"...","deleted":true}
+curl -s -b jar.txt -X DELETE "$BASE/api/v1/containers/$ID"
+```
+
+On Render's free tier there is no Docker daemon, so container endpoints return
+`503 runtime_unavailable`. Real container deployments need a host or VPS where the API
+can reach a Docker Engine socket (or `DOCKER_HOST`). See
+[`docs/deploy.md`](deploy.md#container-deployments-and-docker).
 
 ## Webhook contract
 

@@ -89,7 +89,7 @@ render.yaml
 - Produces `Template`, `Deployment`, `CreateInput`, `CreateParams`, `ValidationError`.
 - Produces `ValidateCreate(in CreateInput, tpl Template) (CreateParams, error)` and `(Deployment) AccessURL(publicHost string) *string`.
 
-- [ ] **Step 1: Write failing validation and config tests**
+- [x] **Step 1: Write failing validation and config tests**
 
 In `api/internal/container/validate_test.go` (package `container`) test:
 - Valid name `web-saya`, min 3 chars `abc`, max 40 chars accepted; rejects `ab`, 41 chars, uppercase `Web`, leading/trailing `-`, underscore, space, empty.
@@ -104,12 +104,12 @@ In `api/internal/config/config_test.go` add:
 - Overrides from `CONTAINER_BIND_HOST`, `CONTAINER_PUBLIC_HOST`, `CONTAINER_MAX_PER_USER`.
 - `CONTAINER_MAX_PER_USER=0`, `-1`, `abc` rejected; `1` accepted.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd api && go test ./internal/config ./internal/container -v`
 Expected: FAIL because fields and container package do not exist.
 
-- [ ] **Step 3: Create migration files**
+- [x] **Step 3: Create migration files**
 
 `000005_container_deployment.up.sql`:
 - Create `container_templates` with columns/types/checks from spec section 5.1.
@@ -120,7 +120,7 @@ Expected: FAIL because fields and container package do not exist.
 - Create `containers` with columns/types/checks from spec section 5.2, unique `(user_id, name)`, unique `container_id`, index `(user_id, created_at DESC)`, FK user cascade and template reference.
 - `000005_container_deployment.down.sql` drops `containers` then `container_templates`.
 
-- [ ] **Step 4: Implement config**
+- [x] **Step 4: Implement config**
 
 Add fields to `Config`. Parse:
 - `CONTAINER_BIND_HOST` default `127.0.0.1`.
@@ -135,7 +135,7 @@ CONTAINER_PUBLIC_HOST=localhost
 CONTAINER_MAX_PER_USER=3
 ```
 
-- [ ] **Step 5: Implement domain types and validation**
+- [x] **Step 5: Implement domain types and validation**
 
 `types.go`:
 ```go
@@ -193,7 +193,7 @@ func (e *ValidationError) Error() string { return "data tidak valid" }
 
 Use regex `^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$` for names. `ValidateCreate` returns `*ValidationError` with Indonesian field messages (`nama 3-40 karakter, lowercase, angka, atau tanda hubung`, `template wajib dipilih`, `cpu_millis harus 250 sampai 2000`, `memory_mb harus 128 sampai 2048`).
 
-- [ ] **Step 6: Run tests and commit**
+- [x] **Step 6: Run tests and commit**
 
 Run: `cd api && go test ./internal/config ./internal/container -v`
 Expected: PASS.
@@ -242,7 +242,7 @@ type Runtime interface {
 - Produces `NewDockerRuntime(bindHost string) (*DockerRuntime, error)` and `UnavailableRuntime` implementing `Runtime` by returning `ErrRuntimeUnavailable`.
 - Produces helper names used by tests: `containerName(deploymentID uuid.UUID) string`, `hostConfigForSpec(spec CreateSpec, bindHost string) *dockertypes.HostConfig`, `runtimeInfoFromInspect(inspect dockertypes.InspectResponse) RuntimeInfo`, `firstHostPort(ports nat.PortMap) int`.
 
-- [ ] **Step 1: Add Docker SDK dependency and write failing unit tests**
+- [x] **Step 1: Add Docker SDK dependency and write failing unit tests**
 
 Run: `cd api && go get github.com/docker/docker@v28.5.2 && go mod tidy` (alias Docker imports as `dockerclient`, `dockertypes`, `dockerimage`, `errdefs` where needed; `nat.PortMap` comes from `github.com/docker/go-connections/nat`, added transitively by `go mod tidy`).
 
@@ -254,16 +254,16 @@ In `docker_runtime_test.go` test:
 - `firstHostPort` returns the host port from `80/tcp` and `0` for empty/no binding.
 - Error normalization maps not-found to `ErrRuntimeMissing`, daemon-unavailable/connection errors to `ErrRuntimeUnavailable`, and other errors to `ErrRuntimeError`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd api && go test ./internal/container -run 'Test(Runtime|HostConfig|ContainerName|FirstHostPort)' -v`
 Expected: FAIL because runtime types and functions are missing.
 
-- [ ] **Step 3: Implement `runtime.go`**
+- [x] **Step 3: Implement `runtime.go`**
 
 Define interface/types/sentinels. Implement `UnavailableRuntime` methods all returning `ErrRuntimeUnavailable`.
 
-- [ ] **Step 4: Implement Docker adapter**
+- [x] **Step 4: Implement Docker adapter**
 
 `NewDockerRuntime` uses `dockerclient.NewClientWithOpts(dockerclient.FromEnv, dockerclient.WithAPIVersionNegotiation())`. If client construction fails, return error for main to log and fall back to `UnavailableRuntime`.
 
@@ -281,12 +281,12 @@ Adapter behavior:
 - `Inspect`: `ContainerInspect`, map via `runtimeInfoFromInspect`. Ensure `HostPort` is filled by `firstHostPort(inspect.NetworkSettings.Ports)`.
 - Normalize all errors through one helper using Docker `errdefs`; preserve internal cause for logs only.
 
-- [ ] **Step 5: Add optional real-daemon test**
+- [x] **Step 5: Add optional real-daemon test**
 
 In `docker_runtime_docker_test.go` add `//go:build docker`. Skip unless `DOCKER_TEST=1`. Using `NewDockerRuntime("127.0.0.1")` and unique `uuid.New()`:
 - `EnsureImage("alpine:3.20")`, `Create` with command `["sh","-c","sleep 30"]`, `Start`, `Inspect` running true, `Stop` 5s, `Inspect` running false, `Restart` 5s, `Inspect` running true, `Remove`, then `Inspect` returns `ErrRuntimeMissing`.
 
-- [ ] **Step 6: Run tests and commit**
+- [x] **Step 6: Run tests and commit**
 
 Run: `cd api && go test ./internal/container -v`
 Expected: PASS (real-daemon test skipped without `-tags=docker`).
@@ -310,7 +310,7 @@ Commit: `feat(containers): add Docker Engine runtime adapter`
 - Internal store helpers: `getActiveTemplate`, `listDeployments`, `getDeploymentForUser`, `deploymentColumns`, `scanDeployment`.
 - `storetest.Reset` truncates `containers, container_templates` too; add `storetest.SeedContainerTemplates(t, pool)` which inserts the three templates from migration SQL with `ON CONFLICT (id) DO NOTHING`.
 
-- [ ] **Step 1: Write failing integration tests**
+- [x] **Step 1: Write failing integration tests**
 
 Add build tag `//go:build integration` to `service_integration_test.go`. Use `storetest.Open`, `storetest.Lock`, `storetest.Reset`, then `storetest.SeedContainerTemplates`. Create two users with wallets using existing store helpers. Add a `fakeRuntime` implementing `Runtime` with call recording, injectable errors, and optional cleanup recording.
 
@@ -323,17 +323,17 @@ Tests:
 - `TestCreateValidationAndTemplate`: invalid name/resource returns `*ValidationError` with field; missing/inactive template returns `*ValidationError` with field `template_id`; explicit CPU 500/memory 256 stored.
 - `TestCreateAuditNoRawRuntimeError`: fake returns an error containing secret text; assert error is safe sentinel and audit/meta/DB row do not contain that text.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Start local dependencies if needed: `cd api && docker compose up -d postgres valkey --wait && migrate -path migrations -database "$DATABASE_URL" up` (or existing local migrate flow).
 Run: `cd api && go test -tags=integration ./internal/container -run TestListTemplates\|TestCreate -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Update storetest helper**
+- [x] **Step 3: Update storetest helper**
 
 In `api/internal/store/storetest/lock.go` add `containers, container_templates` to the `TRUNCATE` list. Add `SeedContainerTemplates(t *testing.T, pool *store.Pool)` that executes the same three `INSERT ... ON CONFLICT (id) DO NOTHING` rows as the up migration.
 
-- [ ] **Step 4: Implement store helpers**
+- [x] **Step 4: Implement store helpers**
 
 `store.go` SQL:
 - `getActiveTemplate`: `SELECT id, display_name, description, image, container_port, command, default_cpu_millis, default_memory_mb, is_active FROM container_templates WHERE id=$1 AND is_active=true`; scan `command` jsonb into `[]string` (default empty slice), scan pointer ints/times safely.
@@ -344,7 +344,7 @@ In `api/internal/store/storetest/lock.go` add `containers, container_templates` 
 - `listDeployments` filters user ordered `created_at DESC, id DESC`.
 - `scanDeployment(row)` handles nullable fields with `pgtype` or pointer-friendly scanning matching existing store patterns.
 
-- [ ] **Step 5: Implement `ListTemplates` and `Create`**
+- [x] **Step 5: Implement `ListTemplates` and `Create`**
 
 `ListTemplates` returns empty slice not nil.
 
@@ -367,7 +367,7 @@ In `api/internal/store/storetest/lock.go` add `containers, container_templates` 
 
 If `maxPerUser <= 0` default to 3 defensively.
 
-- [ ] **Step 6: Run tests and commit**
+- [x] **Step 6: Run tests and commit**
 
 Run: `cd api && go test -tags=integration ./internal/container -run TestListTemplates\|TestCreate -v`
 Expected: PASS.
@@ -392,7 +392,7 @@ Commit: `feat(containers): add catalog, create orchestration, and quota`
   - `ErrRuntimeUnavailable` -> status failed/`runtime_unavailable`, return `ErrRuntimeUnavailable`.
   - other -> status failed with action code (`start_failed`/`stop_failed`/`restart_failed`), return `ErrRuntimeError`.
 
-- [ ] **Step 1: Write failing integration tests**
+- [x] **Step 1: Write failing integration tests**
 
 Reuse `fakeRuntime`; add helpers to seed a deployment row directly with chosen status/container_id. Tests:
 - `TestStartStopRestartIdempotentAndAudit`: stopped row with container id -> Start calls runtime once, status running, `started_at` set, `stopped_at` nil, audit `container.started`; second Start returns same running row without extra runtime call; Stop calls runtime once, status stopped, `stopped_at` set, audit `container.stopped`; second Stop no extra call; Restart calls runtime once, status running, clears failure/stopped, audit `container.restarted`.
@@ -402,12 +402,12 @@ Reuse `fakeRuntime`; add helpers to seed a deployment row directly with chosen s
 - `TestLifecycleOwnership`: other user Start/Stop/Restart/Delete returns `ErrNotFound` and fake runtime not called.
 - `TestLifecycleSerialisesSameDeployment`: fake Start blocks on a channel; launch Start then concurrent Stop; assert Stop's runtime call does not begin until Start is released, then both finish in serialized order.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd api && go test -tags=integration ./internal/container -run Test(Start|Stop|Restart|Delete|Lifecycle) -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement lock and lifecycle**
+- [x] **Step 3: Implement lock and lifecycle**
 
 All actions acquire `withDeploymentLock` around load + runtime + update. Use `context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)` for runtime/DB mutation after lock; stop/restart pass `10*time.Second` to runtime methods. Always return the refreshed deployment from DB after mutation.
 
@@ -416,7 +416,7 @@ All actions acquire `withDeploymentLock` around load + runtime + update. Use `co
 - `Restart`: load; require container_id else mark failed/runtime_missing and return `ErrContainerUnavailable`. Call runtime.Restart; map failure. On success update status running, `started_at=now()`, `stopped_at=NULL`, `failure_code=NULL`, `updated_at=now()`, audit `container.restarted` in one tx.
 - `Delete`: load; if container_id != nil call runtime.Remove. Treat `ErrRuntimeMissing` as already removed; on `ErrRuntimeUnavailable` or other error return mapped error and keep row. On success in one tx `DELETE FROM containers WHERE id=$1 AND user_id=$2` and insert audit `container.deleted` target id.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run: `cd api && go test -tags=integration ./internal/container -run Test(Start|Stop|Restart|Delete|Lifecycle) -v`
 Expected: PASS.
@@ -437,7 +437,7 @@ Commit: `feat(containers): add start stop restart and delete lifecycle`
 - Internal pure helper `reconcileOutcome(info RuntimeInfo) (status string, failureCode *string)`.
 - Stale threshold: `creating` rows with `created_at < now() - interval '2 minutes'` become `failed`/`create_interrupted`.
 
-- [ ] **Step 1: Write failing unit and integration tests**
+- [x] **Step 1: Write failing unit and integration tests**
 
 `reconcile_test.go` (package `container`):
 - Running true/status running -> `running`, nil failure.
@@ -453,12 +453,12 @@ Commit: `feat(containers): add start stop restart and delete lifecycle`
 - `TestStaleCreatingMarkedFailedOnRead`: insert `creating` row with `created_at = now() - interval '3 minutes'` and another fresh `creating`; List marks old one `failed`/`create_interrupted`, fresh stays `creating`; Get on stale row also returns failed; failed stale row can be deleted.
 - `TestListAndGetOwnership`: other user List returns empty; other user Get returns `ErrNotFound`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd api && go test ./internal/container -run TestReconcileOutcome -v && go test -tags=integration ./internal/container -run 'Test(GetReconciles|ListKeeps|StaleCreating|ListAndGetOwnership)' -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement reconciliation**
+- [x] **Step 3: Implement reconciliation**
 
 In `reconcile.go`:
 - `markStaleCreating(ctx, userID, maybeID)` executes:
@@ -476,7 +476,7 @@ In `reconcile.go`:
 - `Get`: `markStaleCreating` for id; load for user (`ErrNotFound`); reconcileOne; reload row (or apply fields) and return; if runtime unavailable return stored row.
 - List returns empty slice not nil.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run: `cd api && go test ./internal/container -run TestReconcileOutcome -v && go test -tags=integration ./internal/container -run 'Test(GetReconciles|ListKeeps|StaleCreating|ListAndGetOwnership)' -v`
 Expected: PASS.
@@ -508,7 +508,7 @@ type ContainerService interface {
 - Router `Deps` gains `Container *handlers.Container`.
 - Audit actions already produced by service; handler tests verify response shapes/codes.
 
-- [ ] **Step 1: Write failing handler tests**
+- [x] **Step 1: Write failing handler tests**
 
 In `container_test.go` (package `handlers_test`) reuse `fakeAuth`, `fixedUser`, `authedRequest`, `decodeBody`. Add fake container service recording inputs and returning fixtures. Build mux with `middleware.RequireAuth(fakeAuth{}, "sumoslop_session")` for all routes.
 
@@ -526,12 +526,12 @@ Tests:
 - `TestContainerLifecycleRoutes`: invalid UUID path returns `404`; start/stop/restart call service and return `200` with deployment; delete returns `200` `{"id":"...","deleted":true}`.
 - `TestContainerRoutesRequireSession`: each of the 8 routes without cookie returns `401`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd api && go test ./internal/httpapi/handlers -run TestContainer -v`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement handler**
+- [x] **Step 3: Implement handler**
 
 `container.go`:
 - `decodeCreateInput` with `http.MaxBytesReader(w,r.Body,1<<20)`, JSON decode into struct `{Name string; TemplateID string; CPUMillis *int; MemoryMB *int}`, ensure trailing decode is `io.EOF`; errors -> `httpx.BadRequest("body tidak valid")`.
@@ -550,7 +550,7 @@ Expected: FAIL compile.
   - default -> `httpx.WriteError(w, err)` (500).
 - Success: templates list and deployments list use `httpx.OK` with array (not paginated; no `total`); create `httpx.Created`; lifecycle `httpx.OK`; delete `httpx.OK(map[string]any{"id": id.String(), "deleted": true})`.
 
-- [ ] **Step 4: Add router routes and main wiring**
+- [x] **Step 4: Add router routes and main wiring**
 
 `router.go`:
 - Add `Container *handlers.Container` to `Deps`.
@@ -585,7 +585,7 @@ Add router test in `router_test.go`: fake session reader returning `fixedUser`-s
 - Add `group_add: ["${DOCKER_GID:-999}"]`.
 - Add env `CONTAINER_BIND_HOST: 127.0.0.1`, `CONTAINER_PUBLIC_HOST: localhost`, `CONTAINER_MAX_PER_USER: 3`.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 Run: `cd api && go test ./internal/httpapi/... -v`
 Expected: PASS.
@@ -613,7 +613,7 @@ Commit: `feat(containers): expose console API and wire runtime`
   - `containerQueries.deployment(id)` -> key `['containers', id]`, `enabled: Boolean(id)`, `refetchInterval: 5000`
 - Mutation options `containerMutations.create/start/stop/restart/delete` invalidating `['containers']` (and `['containers', id]` for detail mutations). Create invalidates list; delete invalidates list and detail.
 
-- [ ] **Step 1: Write failing service and query tests**
+- [x] **Step 1: Write failing service and query tests**
 
 `service.test.ts`: mock global fetch with envelope responses; assert `credentials: 'include'` and methods/paths/body:
 - GET `/container-templates`, GET `/containers`, GET `/containers/:id`.
@@ -624,16 +624,16 @@ Commit: `feat(containers): expose console API and wire runtime`
 - Keys/refetchInterval/enabled as above.
 - Mutations call service with variables and invalidate expected keys through a `QueryClient` / `MutationObserver` or by invoking mutation `onSuccess` with a mock context; follow existing `web/src/features/ai/api/queries.test.ts` pattern.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd web && bun run test src/features/containers`
 Expected: FAIL because files do not exist.
 
-- [ ] **Step 3: Implement types, service, and queries**
+- [x] **Step 3: Implement types, service, and queries**
 
 Implement wire types with snake_case fields exactly matching handler response. Use `apiClient` from `@/lib/api-client`. Use `mutationOptions`/`queryOptions` and invalidate helper; no optimistic updates.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run: `cd web && bun run test src/features/containers`
 Expected: PASS.
@@ -651,7 +651,7 @@ Commit: `feat(web): add container deployment API layer`
 - Produces `DeploymentActions` props `{ deployment, pendingAction?: 'start'|'stop'|'restart'|'delete'|null, onStart, onStop, onRestart, onDelete }`.
 - Produces `DeploymentTable` props `{ items, isLoading?, isError?, pending?: { id: string; action: 'start'|'stop'|'restart'|'delete' } | null, onStart(id), onStop(id), onRestart(id), onDelete(id) }`.
 
-- [ ] **Step 1: Write failing component tests**
+- [x] **Step 1: Write failing component tests**
 
 `container-status-badge.test.tsx`: each status renders its Indonesian label; failure label renders for `context` examples like `runtime_unavailable` -> `Runtime tidak tersedia`, `container_exited` -> `Container berhenti`.
 
@@ -662,16 +662,16 @@ Commit: `feat(web): add container deployment API layer`
 - Action buttons call callbacks; pending row disables actions.
 - Loading shows skeleton without data; error shows `Gagal memuat container`; empty shows `Belum ada container`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd web && bun run test src/features/containers/components`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement components**
+- [x] **Step 3: Implement components**
 
 Use existing `Badge`, `Button`, `Skeleton`, `Table`, `AlertDialog`, `Icons`, and `Link` from `react-router`. Keep table compact with horizontal overflow. `DeploymentActions` owns delete confirmation state and resets on close. Use `aria-label` with deployment name for row actions so tests and screen readers distinguish rows.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run: `cd web && bun run test src/features/containers/components`
 Expected: PASS.
@@ -698,7 +698,7 @@ Commit: `feat(web): add deployment status and lifecycle table`
 }
 ```
 
-- [ ] **Step 1: Write failing component tests**
+- [x] **Step 1: Write failing component tests**
 
 `template-grid.test.tsx`: renders nginx, redis, worker cards with description, image text, port (`Port 80/TCP` or `Tanpa port`), default resources, and Deploy link URL `/dashboard/containers/new?template=redis`; loading skeletons; error text; empty state `Belum ada template container aktif.`
 
@@ -711,16 +711,16 @@ Commit: `feat(web): add deployment status and lifecycle table`
 - Server `error` alert renders; `fieldErrors.name` and `fieldErrors.template_id` render next to fields.
 - Pending disables submit; empty templates disables submit and shows empty helper.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd web && bun run test src/features/containers/components`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement grid and form**
+- [x] **Step 3: Implement grid and form**
 
 Use `Card` components for template cards and `Select` primitives for template/CPU/memory. CPU options `250, 500, 1000, 2000`; memory options `128, 256, 512, 1024, 2048`; include the selected template's defaults if they fall outside the preset list (defensive). Use `LoadingButton` and `Alert`/`AlertDescription`. All labels and errors Indonesian.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 Run: `cd web && bun run test src/features/containers/components`
 Expected: PASS.
@@ -740,7 +740,7 @@ Commit: `feat(web): add container template grid and deploy form`
   - `Templates` -> `/dashboard/containers/templates` (icon `'box'`)
 - Routes (lazy): `/dashboard/containers` (`DeploymentsPage`), `/dashboard/containers/new` (`ContainerNewPage`), `/dashboard/containers/templates` (`ContainerTemplatesPage`). Detail route is added in Task 11.
 
-- [ ] **Step 1: Write failing page/nav/route tests**
+- [x] **Step 1: Write failing page/nav/route tests**
 
 Page tests (mock fetch, QueryClient retry false, MemoryRouter):
 - `deployments.test.tsx`: fetch returns two deployments; heading `Container` and rows render; clicking Mulai on stopped row sends `POST /containers/:id/start`; clicking delete confirm sends `DELETE`; errors show toast/error state. Header has link to `/dashboard/containers/new`.
@@ -749,26 +749,26 @@ Page tests (mock fetch, QueryClient retry false, MemoryRouter):
 - `use-nav.test.tsx`: regular user sees Container group with the two items/URLs; existing groups remain.
 - `routes.test.tsx`: add `/dashboard/containers`, `/dashboard/containers/new`, `/dashboard/containers/templates` to ROUTES and PORTED_CONTENT headings `Container`, `Deploy Container`, `Template Container`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd web && bun run test src/routes/pages/containers src/hooks/use-nav.test.tsx src/routes/routes.test.tsx`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Add icon and navigation**
+- [x] **Step 3: Add icon and navigation**
 
 Add `box: IconBox` to `Icons` in `icons.tsx` (IconBox is already imported). Insert `Container` group in `nav-config.ts` before `Elements` or after `AI Marketplace`; no access restriction.
 
-- [ ] **Step 4: Implement three pages**
+- [x] **Step 4: Implement three pages**
 
 - `DeploymentsPage`: `useQuery(containerQueries.deployments())`; mutations for start/stop/restart/delete with toast success/error (`ApiError.message` fallback Indonesian); compute pending `{id, action}` from mutation variables; `PageContainer` title `Container`, description `Kelola container dari template aktif. Status diperbarui otomatis setiap 5 detik.`, header action Button/Link `Deploy container` with `<Icons.add />`; render `DeploymentTable`.
 - `ContainerNewPage`: read `useSearchParams().get('template')`; templates query; create mutation; onSuccess toast `Container berhasil dibuat`, navigate `/dashboard/containers/${created.id}`; onError toast; render `PageContainer` title `Deploy Container` and `CreateDeploymentForm` with templates, `defaultTemplateId`, pending/error/fieldErrors from `ApiError`.
 - `ContainerTemplatesPage`: templates query; `PageContainer` title `Template Container`, description `Pilih template yang akan dijalankan sebagai container.`; `TemplateGrid`.
 
-- [ ] **Step 5: Add lazy routes and tests**
+- [x] **Step 5: Add lazy routes and tests**
 
 In `router.tsx` add the three lazy routes adjacent to AI routes. Add ROUTES/PORTED_CONTENT entries in `routes.test.tsx`. Note pages will fetch and fail in route smoke tests; headings must still render on error state.
 
-- [ ] **Step 6: Run tests and commit**
+- [x] **Step 6: Run tests and commit**
 
 Run: `cd web && bun run test src/routes/pages/containers src/hooks/use-nav.test.tsx src/routes/routes.test.tsx`
 Expected: PASS.
@@ -787,7 +787,7 @@ Commit: `feat(web): add container pages, routes, and navigation`
 - Produces `DeploymentDetail` props `{ deployment, pendingAction?, onStart, onStop, onRestart, onDelete }`.
 - Route `/dashboard/containers/:id` lazy `ContainerDetailPage`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 `deployment-detail.test.tsx`:
 - Renders name, template/image, status badge, `250 mCPU / 128 MB`, host port/access URL as external link when present, null access text when absent, formatted timestamps, and failure label for failed status.
@@ -801,20 +801,20 @@ Commit: `feat(web): add container pages, routes, and navigation`
 
 `routes.test.tsx`: add `/dashboard/containers/c1` to ROUTES; add PORTED_CONTENT heading `Detail Container`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Run: `cd web && bun run test src/features/containers/components/deployment-detail.test.tsx src/routes/pages/containers/detail.test.tsx src/routes/routes.test.tsx`
 Expected: FAIL compile.
 
-- [ ] **Step 3: Implement detail component**
+- [x] **Step 3: Implement detail component**
 
 Use `Card`, `CardHeader`, `CardContent`, `Separator`, `Button`/`Link`, `ContainerStatusBadge`, `DeploymentActions`, `formatDateTime`. Show sections: status/failure, template/image, resource/port/access URL, timestamps (`Dibuat`, `Diperbarui`, `Mulai`, `Berhenti` with `-` when nil). Access URL link uses `target='_blank' rel='noreferrer'`.
 
-- [ ] **Step 4: Implement detail page and route**
+- [x] **Step 4: Implement detail page and route**
 
 `ContainerDetailPage`: `const { id } = useParams()`; `useQuery(containerQueries.deployment(id ?? ''))`; mutations with toast; delete onSuccess navigates `/dashboard/containers`; lifecycle mutations return updated data and rely on query invalidation. `PageContainer` with header action/back link `Kembali` to `/dashboard/containers`; title `Detail Container` (or deployment name when loaded) still exposes heading `Detail Container` for route test (e.g., page title fixed `Detail Container`, deployment name inside card). Show skeleton while loading, error message `Container tidak ditemukan` if error, detail card when data. Wire route before `*`.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 Run: `cd web && bun run test src/features/containers src/routes/pages/containers src/routes/routes.test.tsx`
 Expected: PASS.
@@ -830,7 +830,7 @@ Commit: `feat(web): add container deployment detail page`
 **Interfaces:**
 - Documents all container endpoints, schemas, env vars, socket setup, and `503` behavior on Render.
 
-- [ ] **Step 1: Update OpenAPI and docs**
+- [x] **Step 1: Update OpenAPI and docs**
 
 `api/openapi.yaml`:
 - Add tag `containers` (`Container Deployment`).
@@ -851,7 +851,7 @@ Commit: `feat(web): add container deployment detail page`
 
 `docs/sumopod-features.md` and `README.md`: mark P1 Container Deployment implemented with actual features and note Render limitation. `render.yaml`: keep deployment without Docker socket; add a brief comment that page endpoints require Docker daemon and return `503` on Render free.
 
-- [ ] **Step 2: Run full backend checks**
+- [x] **Step 2: Run full backend checks**
 
 Run:
 ```bash
@@ -864,7 +864,7 @@ go test -tags=integration ./...
 Expected: no gofmt output; unit, integration, vet all PASS.
 Note: integration `storetest.Reset` truncates `ai_models` and `container_templates` in the local dev DB. Before manual smoke on that DB, either recreate a fresh volume (`docker compose down -v`) or reseed both catalogs from migration seed SQL.
 
-- [ ] **Step 3: Run full frontend checks**
+- [x] **Step 3: Run full frontend checks**
 
 Run:
 ```bash
@@ -875,7 +875,7 @@ bun run build
 ```
 Expected: all tests pass, typecheck clean, build succeeds.
 
-- [ ] **Step 4: Real Docker smoke test**
+- [x] **Step 4: Real Docker smoke test**
 
 Run on a machine with Docker daemon:
 ```bash
@@ -900,7 +900,33 @@ Optional adapter real-daemon test:
 cd api && DOCKER_TEST=1 go test -tags=docker ./internal/container -run TestDockerRuntimeRealDaemon -v
 ```
 
-- [ ] **Step 5: Commit docs and mark plan complete**
+- [x] **Step 5: Commit docs and mark plan complete**
 
 Update this plan's checkboxes to `[x]` and add a short verification note with exact commands/results (and note if real Docker smoke was blocked locally).
 Commit: `docs(containers): document runtime, API, and deploy setup`
+
+## Verification note
+
+Executed 2026-12-19 on local Linux with Docker daemon reachable at `/var/run/docker.sock`.
+
+- Backend: `gofmt -l .` no output; `go test ./...`, `go vet ./...`, and
+  `go test -tags=integration ./...` all PASS.
+- Frontend: `bun run test` 47 files / 233 tests passed; `bun run typecheck` clean;
+  `bun run build` succeeded.
+- Real Docker smoke (API on `:18080`, real daemon): templates returned nginx, redis,
+  worker; creating `web-saya` (nginx, 500 mCPU / 256 MB) returned `201` with `running`,
+  `host_port`, and `access_url` whose default Nginx page returned HTTP 200. Stop, get,
+  start, restart reflected expected status and timestamps. Worker deployment had no
+  port and `access_url: null`. Invalid input returned `422`; duplicate name returned
+  `409 name_taken`; fourth deployment for one user returned `409 container_limit_reached`.
+  Second user received `404` on get/stop/start/restart/delete. Delete removed all rows
+  and `docker ps -a --filter label=sumoslop.managed=true` showed zero containers.
+- Runtime-unavailable smoke (API with `DOCKER_HOST=unix:///tmp/opencode/nonexistent.sock`):
+  create returned `503 runtime_unavailable`; templates, session, wallet, and empty list
+  remained `200`. This surfaced that Docker v28 wraps connection failures in
+  `client.errConnectionFailed`; `normalizeRuntimeError` was fixed to classify
+  `client.IsErrConnectionFailed` as `ErrRuntimeUnavailable`, with a unit test.
+- Optional `DOCKER_TEST=1 go test -tags=docker ./internal/container -run TestDockerRuntimeRealDaemon -v`
+  passed.
+- Integration tests truncate `ai_models` and `container_templates` in the local dev DB;
+  both catalogs were reseeded from migration seed SQL before the manual smoke.
