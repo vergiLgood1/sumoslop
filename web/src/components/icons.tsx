@@ -194,6 +194,7 @@ export const Icons = {
   billing: IconCreditCard,
   creditCard: IconCreditCard,
   product: IconBox,
+  box: IconBox,
   pro: IconCrown,
   exclusive: IconStar,
   sparkles: IconSparkles,

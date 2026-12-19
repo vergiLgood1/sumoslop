@@ -91,4 +91,17 @@ describe('useNav', () => {
     ]);
     expect(paths(result.current)).toContain('/dashboard/overview');
   });
+
+  it('shows the Container group to regular users without hiding existing nav', () => {
+    act(() => setSessionAccess({ role: 'user', plan: 'free' }));
+
+    const { result } = renderHook(() => useNav(navGroups), { wrapper });
+    const containers = result.current.find((group) => group.label === 'Container');
+    expect(containers?.items.map((item) => [item.title, item.url, item.icon])).toEqual([
+      ['Deployments', '/dashboard/containers', 'box'],
+      ['Templates', '/dashboard/containers/templates', 'box']
+    ]);
+    expect(paths(result.current)).toContain('/dashboard/overview');
+    expect(paths(result.current)).toContain('/dashboard/ai/models');
+  });
 });

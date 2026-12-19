@@ -137,6 +137,25 @@ export const navGroups: NavGroup[] = [
     ]
   },
   {
+    label: 'Container',
+    items: [
+      {
+        title: 'Deployments',
+        url: '/dashboard/containers',
+        icon: 'box',
+        isActive: false,
+        items: []
+      },
+      {
+        title: 'Templates',
+        url: '/dashboard/containers/templates',
+        icon: 'box',
+        isActive: false,
+        items: []
+      }
+    ]
+  },
+  {
     label: 'Elements',
     items: [
       {

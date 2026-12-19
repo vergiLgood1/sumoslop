@@ -84,6 +84,21 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
             },
             { path: 'ai/usage', element: lazyPage(() => import('./pages/ai/usage'), 'AIUsagePage') },
             {
+              path: 'containers',
+              element: lazyPage(() => import('./pages/containers/deployments'), 'DeploymentsPage')
+            },
+            {
+              path: 'containers/new',
+              element: lazyPage(() => import('./pages/containers/new'), 'ContainerNewPage')
+            },
+            {
+              path: 'containers/templates',
+              element: lazyPage(
+                () => import('./pages/containers/templates'),
+                'ContainerTemplatesPage'
+              )
+            },
+            {
               path: 'notifications',
               element: lazyPage(() => import('./pages/notifications'), 'NotificationsPage')
             },
