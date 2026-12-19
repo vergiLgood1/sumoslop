@@ -336,3 +336,67 @@ func TestLoadRejectsHalfBootstrap(t *testing.T) {
 		t.Fatal("expected error for half-configured bootstrap admin")
 	}
 }
+
+func TestLoadContainerConfigDefaults(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("CONTAINER_BIND_HOST", "")
+	t.Setenv("CONTAINER_PUBLIC_HOST", "")
+	t.Setenv("CONTAINER_MAX_PER_USER", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ContainerBindHost != "127.0.0.1" ||
+		cfg.ContainerPublicHost != "localhost" ||
+		cfg.ContainerMaxPerUser != 3 {
+		t.Fatalf("container config = %+v", cfg)
+	}
+}
+
+func TestLoadContainerConfigOverrides(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("CONTAINER_BIND_HOST", " 0.0.0.0 ")
+	t.Setenv("CONTAINER_PUBLIC_HOST", " app.example.com ")
+	t.Setenv("CONTAINER_MAX_PER_USER", "5")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ContainerBindHost != "0.0.0.0" ||
+		cfg.ContainerPublicHost != "app.example.com" ||
+		cfg.ContainerMaxPerUser != 5 {
+		t.Fatalf("container config = %+v", cfg)
+	}
+}
+
+func TestLoadContainerMaxPerUserValidation(t *testing.T) {
+	for _, raw := range []string{"0", "-1", "abc"} {
+		t.Setenv("DATABASE_URL", "postgres://x")
+		t.Setenv("CONTAINER_MAX_PER_USER", raw)
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected error for CONTAINER_MAX_PER_USER=%q", raw)
+		}
+	}
+
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("CONTAINER_MAX_PER_USER", "1")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ContainerMaxPerUser != 1 {
+		t.Fatalf("max = %d", cfg.ContainerMaxPerUser)
+	}
+}
+
+func TestLoadRejectsBlankContainerHosts(t *testing.T) {
+	for _, key := range []string{"CONTAINER_BIND_HOST", "CONTAINER_PUBLIC_HOST"} {
+		t.Setenv("DATABASE_URL", "postgres://x")
+		t.Setenv("CONTAINER_BIND_HOST", "")
+		t.Setenv("CONTAINER_PUBLIC_HOST", "")
+		t.Setenv(key, "   ")
+		if _, err := config.Load(); err == nil {
+			t.Fatalf("expected error for blank %s", key)
+		}
+	}
+}

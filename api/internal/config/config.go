@@ -39,6 +39,10 @@ type Config struct {
 	SumopodAIBaseURL     string
 	AIRateLimitPerMinute int
 
+	ContainerBindHost   string
+	ContainerPublicHost string
+	ContainerMaxPerUser int
+
 	// BootstrapAdminEmail and BootstrapAdminPassword create or promote an admin on
 	// startup. Both empty means the step is skipped; the CLI remains for local use.
 	BootstrapAdminEmail    string
@@ -83,6 +87,9 @@ func Load() (Config, error) {
 		SumopodAIAPIKey:  strings.TrimSpace(env("SUMOPOD_AI_API_KEY", "")),
 		SumopodAIBaseURL: strings.TrimRight(strings.TrimSpace(env("SUMOPOD_AI_BASE_URL", "https://ai.sumopod.com/v1")), "/"),
 
+		ContainerBindHost:   strings.TrimSpace(env("CONTAINER_BIND_HOST", "127.0.0.1")),
+		ContainerPublicHost: strings.TrimSpace(env("CONTAINER_PUBLIC_HOST", "localhost")),
+
 		BootstrapAdminEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL"))),
 		BootstrapAdminPassword: os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"),
 		BootstrapAdminName:     env("BOOTSTRAP_ADMIN_NAME", "Admin"),
@@ -100,7 +107,19 @@ func Load() (Config, error) {
 	}
 	cfg.AIRateLimitPerMinute = aiLimit
 
+	containerMax, err := strconv.Atoi(env("CONTAINER_MAX_PER_USER", "3"))
+	if err != nil || containerMax < 1 {
+		return Config{}, fmt.Errorf("CONTAINER_MAX_PER_USER: must be an integer >= 1")
+	}
+	cfg.ContainerMaxPerUser = containerMax
+
 	var invalid []string
+	if cfg.ContainerBindHost == "" {
+		invalid = append(invalid, "CONTAINER_BIND_HOST must not be blank")
+	}
+	if cfg.ContainerPublicHost == "" {
+		invalid = append(invalid, "CONTAINER_PUBLIC_HOST must not be blank")
+	}
 	switch cfg.SessionSameSite {
 	case "lax", "strict", "none":
 	default:
