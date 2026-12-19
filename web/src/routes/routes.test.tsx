@@ -51,6 +51,7 @@ const ROUTES = [
   '/dashboard/containers',
   '/dashboard/containers/new',
   '/dashboard/containers/templates',
+  '/dashboard/containers/c1',
   '/dashboard/exclusive',
   '/dashboard/elements/states',
   '/dashboard/elements/icons',
@@ -94,6 +95,10 @@ describe('route table', () => {
     {
       path: '/dashboard/containers/templates',
       find: () => screen.findByRole('heading', { name: 'Template Container' })
+    },
+    {
+      path: '/dashboard/containers/c1',
+      find: () => screen.findByRole('heading', { name: 'Detail Container' })
     },
     { path: '/dashboard/chat', find: () => screen.findByPlaceholderText('Search conversations') },
     { path: '/dashboard/ai-chat', find: () => screen.findByRole('button', { name: /restart/i }) },

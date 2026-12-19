@@ -99,6 +99,10 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
               )
             },
             {
+              path: 'containers/:id',
+              element: lazyPage(() => import('./pages/containers/detail'), 'ContainerDetailPage')
+            },
+            {
               path: 'notifications',
               element: lazyPage(() => import('./pages/notifications'), 'NotificationsPage')
             },
