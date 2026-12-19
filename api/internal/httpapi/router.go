@@ -28,6 +28,7 @@ type Deps struct {
 	Users          *handlers.Users
 	AI             *handlers.AI
 	Gateway        *handlers.Gateway
+	Container      *handlers.Container
 }
 
 // NewRouter wires every route the API exposes.
@@ -96,6 +97,16 @@ func NewRouter(deps Deps) http.Handler {
 				r.Delete("/ai/keys/{id}", deps.AI.RevokeKey)
 				r.Get("/ai/usage", deps.AI.Usage)
 				r.Post("/ai/playground/chat", deps.AI.Playground)
+			}
+			if deps.Container != nil {
+				r.Get("/container-templates", deps.Container.ListTemplates)
+				r.Get("/containers", deps.Container.List)
+				r.Post("/containers", deps.Container.Create)
+				r.Get("/containers/{id}", deps.Container.Get)
+				r.Post("/containers/{id}/start", deps.Container.Start)
+				r.Post("/containers/{id}/stop", deps.Container.Stop)
+				r.Post("/containers/{id}/restart", deps.Container.Restart)
+				r.Delete("/containers/{id}", deps.Container.Delete)
 			}
 
 			if deps.Product != nil || deps.Users != nil {

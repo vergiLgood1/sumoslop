@@ -11,6 +11,7 @@ import (
 	"sumoslop/api/internal/audit"
 	"sumoslop/api/internal/auth"
 	"sumoslop/api/internal/config"
+	"sumoslop/api/internal/container"
 	"sumoslop/api/internal/createadmin"
 	"sumoslop/api/internal/dashboard"
 	"sumoslop/api/internal/httpapi"
@@ -100,6 +101,16 @@ func main() {
 	aiHandler := handlers.NewAI(aiSvc).WithRateLimit(limiter, cfg.AIRateLimitPerMinute)
 	gatewayHandler := handlers.NewGateway(aiSvc, limiter, cfg.AIRateLimitPerMinute)
 
+	runtime, err := container.NewDockerRuntime(cfg.ContainerBindHost)
+	var containerRuntime container.Runtime
+	if err != nil {
+		slog.Warn("container runtime unavailable", "err", err)
+		containerRuntime = container.UnavailableRuntime{}
+	} else {
+		containerRuntime = runtime
+	}
+	containerSvc := container.NewService(pool, containerRuntime, cfg.ContainerMaxPerUser)
+
 	router := httpapi.NewRouter(httpapi.Deps{
 		AllowedOrigins: cfg.AllowedOrigins,
 		Auth:           handlers.NewAuth(authSvc, cfg, limiter),
@@ -116,6 +127,7 @@ func main() {
 		Users:          handlers.NewUsers(userSvc),
 		AI:             aiHandler,
 		Gateway:        gatewayHandler,
+		Container:      handlers.NewContainer(containerSvc, cfg.ContainerPublicHost),
 		Health: func() error {
 			return pool.Ping(ctx)
 		},
