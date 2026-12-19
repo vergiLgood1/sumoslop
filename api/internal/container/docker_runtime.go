@@ -101,7 +101,7 @@ func normalizeRuntimeError(err error) error {
 	if errdefs.IsNotFound(err) {
 		return ErrRuntimeMissing
 	}
-	if errdefs.IsUnavailable(err) || isConnectionError(err) {
+	if dockerclient.IsErrConnectionFailed(err) || errdefs.IsUnavailable(err) || isConnectionError(err) {
 		return ErrRuntimeUnavailable
 	}
 	return ErrRuntimeError

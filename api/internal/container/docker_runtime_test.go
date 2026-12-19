@@ -8,6 +8,7 @@ import (
 	"time"
 
 	dockertypes "github.com/docker/docker/api/types/container"
+	dockerclient "github.com/docker/docker/client"
 	"github.com/docker/docker/errdefs"
 	"github.com/docker/go-connections/nat"
 	"github.com/google/uuid"
@@ -119,6 +120,7 @@ func TestNormalizeRuntimeError(t *testing.T) {
 		{"nil", nil, nil},
 		{"not found", errdefs.NotFound(errors.New("missing")), ErrRuntimeMissing},
 		{"unavailable", errdefs.Unavailable(errors.New("daemon unavailable")), ErrRuntimeUnavailable},
+		{"connection failed", dockerclient.ErrorConnectionFailed("unix:///missing.sock"), ErrRuntimeUnavailable},
 		{"connection refused", fmt.Errorf("dial unix: %w", syscall.ECONNREFUSED), ErrRuntimeUnavailable},
 		{"other", errors.New("boom secret detail"), ErrRuntimeError},
 	}
