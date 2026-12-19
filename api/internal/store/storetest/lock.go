@@ -50,7 +50,27 @@ func Lock(t *testing.T, pool *store.Pool) {
 func Reset(t *testing.T, pool *store.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
-		`TRUNCATE users, sessions, wallets, ledger_entries, topups, payment_events, audit_logs, products, ai_usage, ai_api_keys, ai_models RESTART IDENTITY CASCADE`); err != nil {
+		`TRUNCATE users, sessions, wallets, ledger_entries, topups, payment_events, audit_logs, products, ai_usage, ai_api_keys, ai_models, containers, container_templates RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
+	}
+}
+
+// SeedContainerTemplates restores the pinned template rows from migration 000005.
+func SeedContainerTemplates(t *testing.T, pool *store.Pool) {
+	t.Helper()
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO container_templates (
+			id, display_name, description, image, container_port, command,
+			default_cpu_millis, default_memory_mb, is_active
+		) VALUES
+			('nginx', 'Nginx Web Server', 'Web server Nginx ringan untuk situs statis dan reverse proxy.',
+			 'nginx:1.27-alpine', 80, '[]'::jsonb, 250, 128, true),
+			('redis', 'Redis Cache', 'Cache in-memory Redis untuk aplikasi.',
+			 'redis:7-alpine', 6379, '[]'::jsonb, 250, 128, true),
+			('worker', 'Alpine Worker', 'Container worker Alpine yang berjalan di background tanpa port.',
+			 'alpine:3.20', NULL, '["sh","-c","while true; do sleep 3600; done"]'::jsonb, 250, 128, true)
+		ON CONFLICT (id) DO NOTHING`)
+	if err != nil {
+		t.Fatalf("seed container templates: %v", err)
 	}
 }
