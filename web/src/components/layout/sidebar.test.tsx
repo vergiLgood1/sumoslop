@@ -70,7 +70,10 @@ describe('AppSidebar', () => {
     expect(learn).toHaveAttribute('tabindex', '-1');
     expect(screen.queryByRole('link', { name: 'Learn' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'VPS' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/dashboard/chat');
+    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute(
+      'href',
+      '/dashboard/ai/playground'
+    );
     expect(screen.getByRole('link', { name: 'API Services' })).toHaveAttribute(
       'href',
       '/dashboard/ai/api-keys'

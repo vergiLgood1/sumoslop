@@ -84,7 +84,7 @@ describe('useNav', () => {
     const { result } = renderHook(() => useNav(navGroups), { wrapper });
     const services = result.current.find((group) => group.label === 'Services');
     expect(services?.items.map((item) => [item.title, item.url])).toEqual([
-      ['Chat', '/dashboard/chat'],
+      ['Chat', '/dashboard/ai/playground'],
       ['AI', '#'],
       ['Apps (Services)', '#'],
       ['API Services', '/dashboard/ai/api-keys'],
@@ -95,7 +95,6 @@ describe('useNav', () => {
     const ai = services?.items.find((item) => item.title === 'AI');
     expect(ai?.items?.map((item) => [item.title, item.url])).toEqual([
       ['Models', '/dashboard/ai/models'],
-      ['Playground', '/dashboard/ai/playground'],
       ['Usage', '/dashboard/ai/usage']
     ]);
     expect(paths(result.current)).toContain('/dashboard/overview');
@@ -111,7 +110,7 @@ describe('useNav', () => {
     expect(learn?.url).toBe('#');
     const chat = allItems.find((item) => item.title === 'Chat');
     expect(chat?.disabled).toBeUndefined();
-    expect(chat?.url).toBe('/dashboard/chat');
+    expect(chat?.url).toBe('/dashboard/ai/playground');
   });
 
   it('shows Pods deployments and templates under Infrastructure', () => {
