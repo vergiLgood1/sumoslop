@@ -5,7 +5,7 @@ MIGRATE ?= docker compose run --rm migrate
 .PHONY: run test test-integration migrate-up migrate-down lint
 
 run:
-	go run ./cmd/server
+	DATABASE_URL="$(DATABASE_URL)" go run ./cmd/server
 
 test:
 	go test ./...
