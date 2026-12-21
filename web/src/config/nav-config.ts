@@ -1,37 +1,8 @@
 import { NavGroup } from '@/types';
 
 /**
- * Navigation configuration with RBAC support
- *
- * This configuration is used for both the sidebar navigation and Cmd+K bar.
- * Items are organized into groups, each rendered with a SidebarGroupLabel.
- *
- * RBAC Access Control:
- * Each navigation item can have an `access` property that controls visibility
- * based on permissions, plans, features, roles, and organization context.
- *
- * Examples:
- *
- * 1. Require organization:
- *    access: { requireOrg: true }
- *
- * 2. Require specific permission:
- *    access: { requireOrg: true, permission: 'org:teams:manage' }
- *
- * 3. Require specific plan:
- *    access: { plan: 'pro' }
- *
- * 4. Require specific feature:
- *    access: { feature: 'premium_access' }
- *
- * 5. Require specific role:
- *    access: { role: 'admin' }
- *
- * 6. Multiple conditions (all must be true):
- *    access: { requireOrg: true, permission: 'org:teams:manage', plan: 'pro' }
- *
- * Note: The `visible` function is deprecated but still supported for backward compatibility.
- * Use the `access` property for new items.
+ * Sidebar groups mirror Sumopod's menu. Items that are not part of the demo stay
+ * visible but disabled, and every enabled item points at a working page.
  */
 export const navGroups: NavGroup[] = [
   {
@@ -41,225 +12,107 @@ export const navGroups: NavGroup[] = [
         title: 'Dashboard',
         url: '/dashboard/overview',
         icon: 'dashboard',
-        isActive: false,
-        shortcut: ['d', 'd'],
-        items: []
+        shortcut: ['d', 'd']
+      }
+    ]
+  },
+  {
+    label: 'Learning',
+    items: [{ title: 'Learn', url: '#', icon: 'learn', disabled: true }]
+  },
+  {
+    label: 'Services',
+    items: [
+      {
+        title: 'Chat',
+        url: '/dashboard/chat',
+        icon: 'chat',
+        shortcut: ['c', 'c']
       },
       {
-        title: 'Workspaces',
-        url: '/dashboard/workspaces',
-        icon: 'workspace',
-        isActive: false,
-        items: []
+        title: 'AI',
+        url: '#',
+        icon: 'robot',
+        isActive: true,
+        items: [
+          { title: 'Models', url: '/dashboard/ai/models', icon: 'robot' },
+          { title: 'Playground', url: '/dashboard/ai/playground', icon: 'chat' },
+          { title: 'Usage', url: '/dashboard/ai/usage', icon: 'chart' }
+        ]
       },
+      { title: 'Apps (Services)', url: '#', icon: 'apps', disabled: true },
+      { title: 'API Services', url: '/dashboard/ai/api-keys', icon: 'key' },
       {
-        title: 'Teams',
-        url: '/dashboard/workspaces/team',
-        icon: 'teams',
-        isActive: false,
-        items: [],
-        access: { requireOrg: true }
+        title: 'Managed Payment',
+        url: '/dashboard/managed-payment',
+        icon: 'managedPayment'
       },
+      { title: 'Security Advisor', url: '#', icon: 'securityAdvisor', disabled: true },
+      { title: 'Cloud Payments', url: '#', icon: 'cloudPayments', disabled: true }
+    ]
+  },
+  {
+    label: 'Infrastructure',
+    items: [
       {
-        title: 'Product',
-        url: '/dashboard/product',
-        icon: 'product',
-        shortcut: ['p', 'p'],
-        isActive: false,
-        items: []
+        title: 'Pods',
+        url: '#',
+        icon: 'pods',
+        isActive: true,
+        items: [
+          { title: 'Deployments', url: '/dashboard/containers', icon: 'box' },
+          { title: 'Templates', url: '/dashboard/containers/templates', icon: 'box' }
+        ]
       },
+      { title: 'VPS', url: '#', icon: 'vps', disabled: true },
+      { title: 'Database', url: '#', icon: 'database', disabled: true },
+      { title: 'Object Storage', url: '#', icon: 'objectStorage', disabled: true },
+      { title: 'Domains', url: '#', icon: 'domains', disabled: true }
+    ]
+  },
+  {
+    label: 'Communication',
+    items: [
+      { title: 'Email SMTP', url: '#', icon: 'emailSmtp', disabled: true },
+      { title: 'Email Inbox', url: '#', icon: 'emailInbox', disabled: true },
+      { title: 'Social API', url: '#', icon: 'socialApi', disabled: true }
+    ]
+  },
+  {
+    label: 'Account',
+    items: [
+      {
+        title: 'Billing',
+        url: '/dashboard/billing',
+        icon: 'billing',
+        shortcut: ['b', 'b']
+      },
+      { title: 'Affiliate', url: '#', icon: 'affiliate', disabled: true },
+      {
+        title: 'Settings',
+        url: '/dashboard/settings',
+        icon: 'settings',
+        shortcut: ['s', 's']
+      },
+      { title: 'Support', url: '#', icon: 'support', disabled: true }
+    ]
+  },
+  {
+    label: 'Admin',
+    items: [
       {
         title: 'Users',
         url: '/dashboard/users',
         icon: 'teams',
         shortcut: ['u', 'u'],
-        isActive: false,
-        items: [],
         access: { role: 'admin' }
       },
       {
-        title: 'Kanban',
-        url: '/dashboard/kanban',
-        icon: 'kanban',
-        shortcut: ['k', 'k'],
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'Chat',
-        url: '/dashboard/chat',
-        icon: 'chat',
-        shortcut: ['c', 'c'],
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'AI Chat',
-        url: '/dashboard/ai-chat',
-        icon: 'sparkles',
-        shortcut: ['a', 'i'],
-        isActive: false,
-        items: []
-      }
-    ]
-  },
-  {
-    label: 'AI Marketplace',
-    items: [
-      {
-        title: 'Models',
-        url: '/dashboard/ai/models',
-        icon: 'robot',
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'Playground',
-        url: '/dashboard/ai/playground',
-        icon: 'chat',
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'API Keys',
-        url: '/dashboard/ai/api-keys',
-        icon: 'key',
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'Usage',
-        url: '/dashboard/ai/usage',
-        icon: 'chart',
-        isActive: false,
-        items: []
-      }
-    ]
-  },
-  {
-    label: 'Container',
-    items: [
-      {
-        title: 'Deployments',
-        url: '/dashboard/containers',
-        icon: 'box',
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'Templates',
-        url: '/dashboard/containers/templates',
-        icon: 'box',
-        isActive: false,
-        items: []
-      }
-    ]
-  },
-  {
-    label: 'Elements',
-    items: [
-      {
-        title: 'Forms',
-        url: '#',
-        icon: 'forms',
-        isActive: true,
-        items: [
-          {
-            title: 'Basic Form',
-            url: '/dashboard/forms/basic',
-            icon: 'forms',
-            shortcut: ['f', 'f']
-          },
-          {
-            title: 'Multi-Step Form',
-            url: '/dashboard/forms/multi-step',
-            icon: 'forms'
-          },
-          {
-            title: 'Sheet & Dialog',
-            url: '/dashboard/forms/sheet-form',
-            icon: 'forms'
-          },
-          {
-            title: 'Advanced Patterns',
-            url: '/dashboard/forms/advanced',
-            icon: 'forms'
-          }
-        ]
-      },
-      {
-        title: 'React Query',
-        url: '/dashboard/react-query',
-        icon: 'code',
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'Icons',
-        url: '/dashboard/elements/icons',
-        icon: 'palette',
-        isActive: false,
-        items: []
-      },
-      {
-        title: 'Error & Empty States',
-        url: '/dashboard/elements/states',
-        icon: 'warning',
-        isActive: false,
-        items: []
-      }
-    ]
-  },
-  {
-    label: '',
-    items: [
-      {
-        title: 'Pro',
-        url: '#',
-        icon: 'pro',
-        isActive: false,
-        items: [
-          {
-            title: 'Exclusive',
-            url: '/dashboard/exclusive',
-            icon: 'exclusive',
-            shortcut: ['e', 'e'],
-            access: { plan: 'pro' }
-          }
-        ]
-      },
-      {
-        title: 'Account',
-        url: '#',
-        icon: 'account',
-        isActive: true,
-        items: [
-          {
-            title: 'Profile',
-            url: '/dashboard/profile',
-            icon: 'profile',
-            shortcut: ['m', 'm']
-          },
-          {
-            title: 'Notifications',
-            url: '/dashboard/notifications',
-            icon: 'notification',
-            shortcut: ['n', 'n']
-          },
-          {
-            title: 'Settings',
-            url: '/dashboard/settings',
-            icon: 'settings',
-            shortcut: ['s', 's']
-          },
-          {
-            title: 'Billing',
-            url: '/dashboard/billing',
-            icon: 'billing',
-            shortcut: ['b', 'b'],
-            access: { requireOrg: true }
-          }
-        ]
+        title: 'Products',
+        url: '/dashboard/product',
+        icon: 'product',
+        shortcut: ['p', 'p'],
+        access: { role: 'admin' }
       }
     ]
   }

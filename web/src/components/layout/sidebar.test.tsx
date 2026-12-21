@@ -61,6 +61,26 @@ describe('AppSidebar', () => {
     expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
   });
 
+  it('renders disabled Sumopod menu items without links', () => {
+    act(() => setSessionAccess({ role: 'user', plan: 'free' }));
+    renderSidebar();
+
+    const learn = screen.getByRole('button', { name: 'Learn' });
+    expect(learn).toHaveAttribute('aria-disabled', 'true');
+    expect(learn).toHaveAttribute('tabindex', '-1');
+    expect(screen.queryByRole('link', { name: 'Learn' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'VPS' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/dashboard/chat');
+    expect(screen.getByRole('link', { name: 'API Services' })).toHaveAttribute(
+      'href',
+      '/dashboard/ai/api-keys'
+    );
+    expect(screen.getByRole('link', { name: 'Managed Payment' })).toHaveAttribute(
+      'href',
+      '/dashboard/managed-payment'
+    );
+  });
+
   it('shows admin navigation to admins', () => {
     act(() => setSessionAccess({ role: 'admin', permissions: ['admin:all'], plan: 'free' }));
     renderSidebar({

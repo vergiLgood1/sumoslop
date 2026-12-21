@@ -78,30 +78,52 @@ describe('useNav', () => {
     expect(result.current).toEqual([]);
   });
 
-  it('shows the AI Marketplace group to regular users without hiding existing nav', () => {
+  it('shows AI and API services under Services for regular users', () => {
     act(() => setSessionAccess({ role: 'user', plan: 'free' }));
 
     const { result } = renderHook(() => useNav(navGroups), { wrapper });
-    const ai = result.current.find((group) => group.label === 'AI Marketplace');
-    expect(ai?.items.map((item) => [item.title, item.url])).toEqual([
+    const services = result.current.find((group) => group.label === 'Services');
+    expect(services?.items.map((item) => [item.title, item.url])).toEqual([
+      ['Chat', '/dashboard/chat'],
+      ['AI', '#'],
+      ['Apps (Services)', '#'],
+      ['API Services', '/dashboard/ai/api-keys'],
+      ['Managed Payment', '/dashboard/managed-payment'],
+      ['Security Advisor', '#'],
+      ['Cloud Payments', '#']
+    ]);
+    const ai = services?.items.find((item) => item.title === 'AI');
+    expect(ai?.items?.map((item) => [item.title, item.url])).toEqual([
       ['Models', '/dashboard/ai/models'],
       ['Playground', '/dashboard/ai/playground'],
-      ['API Keys', '/dashboard/ai/api-keys'],
       ['Usage', '/dashboard/ai/usage']
     ]);
     expect(paths(result.current)).toContain('/dashboard/overview');
   });
 
-  it('shows the Container group to regular users without hiding existing nav', () => {
+  it('keeps disabled menu items visible but inactive', () => {
     act(() => setSessionAccess({ role: 'user', plan: 'free' }));
 
     const { result } = renderHook(() => useNav(navGroups), { wrapper });
-    const containers = result.current.find((group) => group.label === 'Container');
-    expect(containers?.items.map((item) => [item.title, item.url, item.icon])).toEqual([
+    const allItems = result.current.flatMap((group) => group.items);
+    const learn = allItems.find((item) => item.title === 'Learn');
+    expect(learn?.disabled).toBe(true);
+    expect(learn?.url).toBe('#');
+    const chat = allItems.find((item) => item.title === 'Chat');
+    expect(chat?.disabled).toBeUndefined();
+    expect(chat?.url).toBe('/dashboard/chat');
+  });
+
+  it('shows Pods deployments and templates under Infrastructure', () => {
+    act(() => setSessionAccess({ role: 'user', plan: 'free' }));
+
+    const { result } = renderHook(() => useNav(navGroups), { wrapper });
+    const infrastructure = result.current.find((group) => group.label === 'Infrastructure');
+    const pods = infrastructure?.items.find((item) => item.title === 'Pods');
+    expect(pods?.items?.map((item) => [item.title, item.url, item.icon])).toEqual([
       ['Deployments', '/dashboard/containers', 'box'],
       ['Templates', '/dashboard/containers/templates', 'box']
     ]);
-    expect(paths(result.current)).toContain('/dashboard/overview');
-    expect(paths(result.current)).toContain('/dashboard/ai/models');
+    expect(paths(result.current)).toContain('/dashboard/containers');
   });
 });

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
 import PageContainer from '@/components/layout/page-container';
@@ -15,6 +15,7 @@ const PAGE_SIZE = 10;
 
 export function BillingPage() {
   const queryClient = useQueryClient();
+  const isManagedPayment = useLocation().pathname === '/dashboard/managed-payment';
 
   // The transaction page and kind filter live in the URL so a reload keeps them.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,8 +68,12 @@ export function BillingPage() {
 
   return (
     <PageContainer
-      pageTitle='Billing'
-      pageDescription='Saldo, riwayat transaksi, dan top up lewat payment sandbox.'
+      pageTitle={isManagedPayment ? 'Managed Payment' : 'Billing'}
+      pageDescription={
+        isManagedPayment
+          ? 'Top up saldo lewat payment sandbox.'
+          : 'Saldo, riwayat transaksi, dan top up lewat payment sandbox.'
+      }
     >
       <div className='space-y-6'>
         <BalanceCard

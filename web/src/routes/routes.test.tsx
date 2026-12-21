@@ -44,6 +44,7 @@ const ROUTES = [
   '/dashboard/workspaces',
   '/dashboard/workspaces/team',
   '/dashboard/billing',
+  '/dashboard/managed-payment',
   '/dashboard/ai/models',
   '/dashboard/ai/playground',
   '/dashboard/ai/api-keys',

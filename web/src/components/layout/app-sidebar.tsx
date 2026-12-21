@@ -16,6 +16,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -91,7 +92,10 @@ function matchesPath(pathname: string, url: string) {
 // highlights Teams only, not Workspaces too, while /dashboard/product/1 still highlights Product.
 function getActiveUrl(pathname: string, groups: NavGroup[]) {
   const urls = groups.flatMap((group) =>
-    group.items.flatMap((item) => [item.url, ...(item.items ?? []).map((child) => child.url)])
+    group.items.flatMap((item) => [
+      ...(item.disabled ? [] : [item.url]),
+      ...(item.items ?? []).filter((child) => !child.disabled).map((child) => child.url)
+    ])
   );
   return urls.reduce<string | undefined>(
     (best, url) => (matchesPath(pathname, url) && url.length > (best?.length ?? 0) ? url : best),
@@ -102,8 +106,27 @@ function getActiveUrl(pathname: string, groups: NavGroup[]) {
 function NavMainItem({ item, activeUrl }: { item: NavItem; activeUrl?: string }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const Icon = item.icon ? Icons[item.icon] : Icons.logo;
-  const children = item.items ?? [];
+  const children = (item.items ?? []).filter((child) => !child.disabled);
   const closeMobile = () => setOpenMobile(false);
+
+  if (item.disabled) {
+    return (
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          disabled
+          aria-disabled='true'
+          tabIndex={-1}
+          aria-label={item.title}
+          tooltip={`${item.title} (segera hadir)`}
+          className={cn(itemClass, 'pointer-events-none opacity-50')}
+        >
+          <Icon />
+          <span>{item.title}</span>
+        </SidebarMenuButton>
+        <SidebarMenuBadge>Soon</SidebarMenuBadge>
+      </SidebarMenuItem>
+    );
+  }
 
   if (children.length === 0) {
     const active = item.url === activeUrl;
@@ -174,12 +197,17 @@ function NavMainItem({ item, activeUrl }: { item: NavItem; activeUrl?: string })
                 return (
                   <DropdownMenuItem
                     key={child.title}
+                    disabled={child.disabled}
                     render={
-                      <Link
-                        to={child.url}
-                        aria-label={child.title}
-                        aria-current={active ? 'page' : undefined}
-                      />
+                      child.disabled ? (
+                        <span aria-label={child.title} />
+                      ) : (
+                        <Link
+                          to={child.url}
+                          aria-label={child.title}
+                          aria-current={active ? 'page' : undefined}
+                        />
+                      )
                     }
                     className={cn(
                       '[&_svg]:text-muted-foreground',

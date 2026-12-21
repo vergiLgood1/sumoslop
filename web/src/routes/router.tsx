@@ -109,6 +109,10 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
             { path: 'profile', element: lazyPage(() => import('./pages/profile'), 'ProfilePage') },
             { path: 'billing', element: lazyPage(() => import('./pages/billing'), 'BillingPage') },
             {
+              path: 'managed-payment',
+              element: lazyPage(() => import('./pages/billing'), 'BillingPage')
+            },
+            {
               path: 'exclusive',
               element: lazyPage(() => import('./pages/exclusive'), 'ExclusivePage')
             },
