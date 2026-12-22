@@ -38,15 +38,15 @@ type fakeAIService struct {
 	lastInput       ai.ChatInput
 	playgroundCalls int
 
-	attachment        ai.Attachment
-	uploadErr         error
-	deleteErr         error
-	uploadCalls       int
-	lastUploadUser    uuid.UUID
-	lastUploadName    string
-	lastUploadData    []byte
-	lastDeleteUser    uuid.UUID
-	lastDeleteID      uuid.UUID
+	attachment     ai.Attachment
+	uploadErr      error
+	deleteErr      error
+	uploadCalls    int
+	lastUploadUser uuid.UUID
+	lastUploadName string
+	lastUploadData []byte
+	lastDeleteUser uuid.UUID
+	lastDeleteID   uuid.UUID
 }
 
 func (f *fakeAIService) ListActiveModels(ctx context.Context) ([]ai.Model, error) {
@@ -473,5 +473,25 @@ func TestAIAttachmentUploadRejectsInvalidMultipart(t *testing.T) {
 	srv.ServeHTTP(rec, req)
 	if rec.Code != 400 {
 		t.Fatalf("malformed code=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
+func TestAIPlaygroundPassesAttachmentsAndReasoningEffort(t *testing.T) {
+	fake := &fakeAIService{result: ai.ChatResult{
+		ID: uuid.New(), Model: "gpt-4o-mini", Content: "ok", FinishReason: "stop",
+	}}
+	rec := httptest.NewRecorder()
+	newAIServer(t, fake).ServeHTTP(rec, authedRequest("POST", "/api/v1/ai/playground/chat",
+		`{"model":"gpt-4o-mini","messages":[{"role":"user","content":""}],"attachments":["11111111-1111-1111-1111-111111111111","22222222-2222-2222-2222-222222222222"],"reasoning_effort":"low"}`))
+	if rec.Code != 200 {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+	if len(fake.lastInput.Attachments) != 2 ||
+		fake.lastInput.Attachments[0] != "11111111-1111-1111-1111-111111111111" ||
+		fake.lastInput.Attachments[1] != "22222222-2222-2222-2222-222222222222" {
+		t.Fatalf("attachments=%v", fake.lastInput.Attachments)
+	}
+	if fake.lastInput.ReasoningEffort == nil || *fake.lastInput.ReasoningEffort != "low" {
+		t.Fatalf("reasoning=%v", fake.lastInput.ReasoningEffort)
 	}
 }

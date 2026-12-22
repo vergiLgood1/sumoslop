@@ -187,6 +187,7 @@ func TestGatewayErrorMappings(t *testing.T) {
 		{"upstream", ai.ErrUpstream, 502, "upstream_error", "upstream_error"},
 		{"invalid usage", ai.ErrInvalidUsage, 502, "upstream_error", "upstream_error"},
 		{"stream", &ai.ValidationError{Code: ai.CodeUnsupportedParameter, Message: "streaming tidak didukung", Fields: map[string]string{"stream": "streaming tidak didukung"}}, 400, "invalid_request_error", "unsupported_parameter"},
+		{"attachments unsupported", &ai.ValidationError{Code: ai.CodeUnsupportedParameter, Message: "lampiran tidak didukung di gateway", Fields: map[string]string{"attachments": "lampiran tidak didukung di gateway"}}, 400, "invalid_request_error", "unsupported_parameter"},
 		{"invalid field", &ai.ValidationError{Code: ai.CodeInvalidRequest, Message: "data tidak valid", Fields: map[string]string{"max_tokens": "di luar batas"}}, 400, "invalid_request_error", "invalid_request"},
 		{"internal leak", errors.New("secret db detail"), 500, "server_error", "internal_error"},
 	}

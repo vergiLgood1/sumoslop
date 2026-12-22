@@ -1303,6 +1303,9 @@ paths:
       summary: Non-streaming chat completion (OpenAI-compatible)
       description: |
         Bearer API key only. `stream: true` and unsupported parameters are rejected.
+        Optional `reasoning_effort` (`none`, `low`, `medium`, `high`) is forwarded to the
+        provider. Attachments are rejected with `unsupported_parameter`; upload them
+        through the console playground instead.
         The optional `Idempotency-Key` header prevents duplicate charges: a reused key
         returns `409` without calling upstream. Prompts, messages, and completions are
         not stored.
@@ -1646,6 +1649,10 @@ components:
           description: IDR per 1,000,000 completion tokens.
           example: 8000
         currency: { type: string, example: IDR }
+        supports_vision:
+          type: boolean
+          description: Whether image attachments can be sent to this model.
+          example: true
         is_active: { type: boolean, example: true }
     Attachment:
       type: object
@@ -1772,7 +1779,9 @@ components:
       required: [role, content]
       properties:
         role: { type: string, enum: [system, user, assistant] }
-        content: { type: string }
+        content:
+          type: string
+          description: May be blank only on the final user message when attachments are supplied.
     ChatInput:
       type: object
       required: [model, messages]
@@ -1788,6 +1797,16 @@ components:
         stream:
           type: boolean
           description: Only omitted or false is accepted; streaming is not supported.
+        attachments:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items: { type: string, format: uuid }
+          description: Temporary attachment IDs from `/api/v1/ai/attachments`, allowed only on the final user message. Playground only; the gateway rejects this field.
+        reasoning_effort:
+          type: string
+          enum: [none, low, medium, high]
+          description: Omit the field for Auto. Forwarded to the provider on both channels.
     ChatCompletion:
       type: object
       properties:

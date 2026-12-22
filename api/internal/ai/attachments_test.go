@@ -139,3 +139,44 @@ func TestValidateAttachmentFilename(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyAttachmentsInjectsTextBlocksAndImages(t *testing.T) {
+	messages := []ChatMessage{
+		{Role: "system", Content: "sys"},
+		{Role: "user", Content: "tolong"},
+	}
+	atts := []Attachment{
+		{Filename: "catatan.txt", Kind: AttachmentKindText, MimeType: "text/plain", TextContent: "isi catatan"},
+		{Filename: "dok.pdf", Kind: AttachmentKindPDF, MimeType: "application/pdf", TextContent: "Halo PDF"},
+		{Filename: "foto.png", Kind: AttachmentKindImage, MimeType: "image/png", Content: []byte("png-bytes")},
+	}
+	out, images := applyAttachments(messages, atts)
+	if len(out) != 2 {
+		t.Fatalf("messages len=%d", len(out))
+	}
+	want := "tolong\n\nLampiran: catatan.txt\nisi catatan\n\nLampiran: dok.pdf\nHalo PDF"
+	if out[1].Content != want {
+		t.Fatalf("content=%q want %q", out[1].Content, want)
+	}
+	if messages[1].Content != "tolong" {
+		t.Fatalf("input mutated: %q", messages[1].Content)
+	}
+	if len(images) != 1 || images[0].MimeType != "image/png" || string(images[0].Data) != "png-bytes" {
+		t.Fatalf("images=%+v", images)
+	}
+
+	blank := []ChatMessage{{Role: "user", Content: "  "}}
+	onlyImage := []Attachment{{Filename: "foto.png", Kind: AttachmentKindImage, MimeType: "image/png", Content: []byte("x")}}
+	out, images = applyAttachments(blank, onlyImage)
+	if out[0].Content != "Lampiran: foto.png" {
+		t.Fatalf("image-only content=%q", out[0].Content)
+	}
+	if len(images) != 1 {
+		t.Fatalf("image-only images=%d", len(images))
+	}
+
+	same, noImages := applyAttachments(blank, nil)
+	if same[0].Content != "  " || len(noImages) != 0 {
+		t.Fatalf("no attachments changed: %+v images=%d", same, len(noImages))
+	}
+}

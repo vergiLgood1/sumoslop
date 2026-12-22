@@ -3,6 +3,7 @@ package ai
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"path"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/ledongthuc/pdf"
 )
 
@@ -94,6 +96,74 @@ func isSupportedText(data []byte) bool {
 		}
 	}
 	return true
+}
+
+func (s *Service) resolveAttachments(ctx context.Context, userID uuid.UUID, ids []string) ([]Attachment, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	out := make([]Attachment, 0, len(ids))
+	for _, raw := range ids {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, validation(CodeInvalidRequest, "attachments", "lampiran tidak ditemukan atau kedaluwarsa")
+		}
+		var a Attachment
+		err = s.pool.QueryRow(ctx, `SELECT id, user_id, filename, mime_type, kind, size_bytes,
+			content, COALESCE(text_content, ''), created_at, expires_at
+			FROM ai_attachments
+			WHERE id = $1 AND user_id = $2 AND expires_at > now()`, id, userID).
+			Scan(&a.ID, &a.UserID, &a.Filename, &a.MimeType, &a.Kind, &a.SizeBytes,
+				&a.Content, &a.TextContent, &a.CreatedAt, &a.ExpiresAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, validation(CodeInvalidRequest, "attachments", "lampiran tidak ditemukan atau kedaluwarsa")
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func applyAttachments(messages []ChatMessage, attachments []Attachment) ([]ChatMessage, []ImagePart) {
+	if len(attachments) == 0 {
+		return messages, nil
+	}
+	idx := -1
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "user" {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		return messages, nil
+	}
+	out := append([]ChatMessage(nil), messages...)
+	blocks := make([]string, 0, len(attachments))
+	images := make([]ImagePart, 0, len(attachments))
+	imageLabels := make([]string, 0, len(attachments))
+	for _, a := range attachments {
+		if a.Kind == AttachmentKindImage {
+			images = append(images, ImagePart{MimeType: a.MimeType, Data: a.Content})
+			imageLabels = append(imageLabels, "Lampiran: "+a.Filename)
+			continue
+		}
+		blocks = append(blocks, "Lampiran: "+a.Filename+"\n"+a.TextContent)
+	}
+	parts := make([]string, 0, len(blocks)+1)
+	if strings.TrimSpace(out[idx].Content) != "" {
+		parts = append(parts, out[idx].Content)
+	}
+	parts = append(parts, blocks...)
+	if len(parts) == 0 && len(imageLabels) > 0 {
+		parts = imageLabels
+	}
+	if len(parts) > 0 {
+		out[idx].Content = strings.Join(parts, "\n\n")
+	}
+	return out, images
 }
 
 // UploadAttachment classifies, extracts, and stores a temporary file owned by the caller.

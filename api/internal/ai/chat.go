@@ -32,6 +32,13 @@ func NormalizeIdempotencyKey(raw string) (*string, error) {
 
 // Chat validates the request, reserves a hold, calls the provider, and settles billing.
 func (s *Service) Chat(ctx context.Context, in ChatRequestInput) (ChatResult, error) {
+	if in.Channel == ChannelAPI && len(in.Input.Attachments) > 0 {
+		return ChatResult{}, &ValidationError{
+			Code:    CodeUnsupportedParameter,
+			Message: "lampiran tidak didukung di gateway",
+			Fields:  map[string]string{"attachments": "lampiran tidak didukung di gateway"},
+		}
+	}
 	if strings.TrimSpace(in.Input.Model) == "" {
 		return ChatResult{}, validation(CodeInvalidRequest, "model", "model wajib diisi")
 	}
@@ -42,6 +49,27 @@ func (s *Service) Chat(ctx context.Context, in ChatRequestInput) (ChatResult, er
 	if err := ValidateChatInput(model, in.Input); err != nil {
 		return ChatResult{}, err
 	}
+	attachments, err := s.resolveAttachments(ctx, in.UserID, in.Input.Attachments)
+	if err != nil {
+		return ChatResult{}, err
+	}
+	if len(attachments) > 0 {
+		hasImage := false
+		for _, a := range attachments {
+			if a.Kind == AttachmentKindImage {
+				hasImage = true
+				break
+			}
+		}
+		if hasImage && !model.SupportsVision {
+			return ChatResult{}, &ValidationError{
+				Code:    CodeUnsupportedParameter,
+				Message: "model tidak mendukung lampiran gambar",
+				Fields:  map[string]string{"attachments": "model tidak mendukung lampiran gambar"},
+			}
+		}
+	}
+	messages, images := applyAttachments(in.Input.Messages, attachments)
 	if s.provider == nil {
 		return ChatResult{}, fmt.Errorf("ai provider not configured")
 	}
@@ -61,12 +89,14 @@ func (s *Service) Chat(ctx context.Context, in ChatRequestInput) (ChatResult, er
 
 	upCtx, upCancel := context.WithTimeout(ctx, UpstreamTimeout)
 	resp, providerErr := s.provider.Chat(upCtx, ChatRequest{
-		Model:       model.UpstreamModel,
-		Messages:    in.Input.Messages,
-		MaxTokens:   in.Input.MaxTokens,
-		Temperature: in.Input.Temperature,
-		TopP:        in.Input.TopP,
-		ModelSpec:   model,
+		Model:           model.UpstreamModel,
+		Messages:        messages,
+		MaxTokens:       in.Input.MaxTokens,
+		Temperature:     in.Input.Temperature,
+		TopP:            in.Input.TopP,
+		ModelSpec:       model,
+		ReasoningEffort: in.Input.ReasoningEffort,
+		Images:          images,
 	})
 	upCancel()
 
