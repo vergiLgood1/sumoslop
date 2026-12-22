@@ -140,7 +140,7 @@ missing.
 | `BOOTSTRAP_ADMIN_PASSWORD` | —                                             | Minimum 12 characters. Set both or neither.       |
 | `AI_PROVIDER`           | `fake`                                           | `fake` or `sumopod`.                               |
 | `SUMOPOD_AI_API_KEY`    | —                                                | **Required** for `AI_PROVIDER=sumopod`. Sent to the upstream model provider. |
-| `SUMOPOD_AI_BASE_URL`   | `https://ai.sumopod.com/v1`                      | Upstream base URL. Must be absolute `http` or `https`; `https` is required when `APP_ENV=production`. |
+| `SUMOPOD_AI_BASE_URL`   | `https://ai.sumopod.com/v1`                      | Upstream base URL, for example `https://tokenharbor.ai/v1`. Must be absolute `http` or `https`; `https` is required when `APP_ENV=production`. `POST {base}/chat/completions` must be OpenAI-compatible. |
 | `AI_RATE_LIMIT_PER_MINUTE` | `60`                                          | Requests per minute per API key and per playground user. `0` disables limiting. |
 | `DOCKER_HOST`           | `unix:///var/run/docker.sock`                     | Docker Engine endpoint for container deployments. A remote TLS daemon is not supported. |
 | `CONTAINER_BIND_HOST`   | `127.0.0.1`                                       | Host IP used when publishing a container port. Use `0.0.0.0` only when containers must be reachable from outside the host. |
@@ -273,19 +273,19 @@ curl -s "$BASE/v1/models" -H "Authorization: Bearer $RAW"
 curl -s "$BASE/v1/chat/completions" \
   -H "Authorization: Bearer $RAW" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+  -d '{"model":"mimo-v2.6-flash:free","messages":[{"role":"user","content":"halo"}]}'
 
 # Retry-safe gateway call: reuse an Idempotency-Key returns 409 without calling upstream
 curl -s "$BASE/v1/chat/completions" \
   -H "Authorization: Bearer $RAW" \
   -H 'Idempotency-Key: req-001' \
   -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+  -d '{"model":"mimo-v2.6-flash:free","messages":[{"role":"user","content":"halo"}]}'
 
 # Playground uses the session cookie and returns cost in the envelope
 curl -s -b jar.txt -X POST "$BASE/api/v1/ai/playground/chat" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+  -d '{"model":"mimo-v2.6-flash:free","messages":[{"role":"user","content":"halo"}]}'
 
 # Temporary playground attachment (text/code, text-based PDF, or image)
 curl -s -b jar.txt -X POST "$BASE/api/v1/ai/attachments" \
@@ -293,7 +293,7 @@ curl -s -b jar.txt -X POST "$BASE/api/v1/ai/attachments" \
 # Then reference the returned id from the last user message and delete when done
 curl -s -b jar.txt -X POST "$BASE/api/v1/ai/playground/chat" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"ringkas"}],"attachments":["<attachment-id>"],"reasoning_effort":"high"}'
+  -d '{"model":"mimo-v2.6-flash:free","messages":[{"role":"user","content":"ringkas"}],"attachments":["<attachment-id>"],"reasoning_effort":"high"}'
 curl -s -b jar.txt -X DELETE "$BASE/api/v1/ai/attachments/<attachment-id>"
 
 # Usage log and key lifecycle
@@ -335,7 +335,10 @@ Billing rules:
 
 `AI_PROVIDER=fake` (default) answers locally with deterministic text for tests and
 demos. `AI_PROVIDER=sumopod` forwards to `SUMOPOD_AI_BASE_URL` using
-`SUMOPOD_AI_API_KEY`.
+`SUMOPOD_AI_API_KEY`. The seed migration exposes `mimo-v2.6-flash:free` and
+`deepseek-v4.1-flash:free` for the TokenHarbor base URL
+`https://tokenharbor.ai/v1`; older catalog rows stay in the database for usage history
+but are inactive.
 
 ## Container Deployment
 
@@ -509,11 +512,11 @@ payment page:
 
 ## Known gaps
 
-- **Sumopod AI upstream not exercised live.** The `sumopod` AI adapter is covered by
-  unit tests against a local fake HTTP server and fake-provider integration tests.
-  No Sumopod AI API key was available, so a hosted `ai.sumopod.com` call has not been
-  run. Model prices in the seed migration are local demo rates, not live Sumopod
-  pricing. See `docs/api.md#ai-marketplace-and-gateway`.
+- **AI upstream not exercised live.** The OpenAI-compatible `sumopod` adapter is
+  covered by unit tests against a local fake HTTP server and fake-provider integration
+  tests. CI has no upstream credentials, so a hosted TokenHarbor or Sumopod call has
+  not been run. Model prices in the seed migration are local demo rates, not live
+  TokenHarbor pricing. See `docs/api.md#ai-marketplace-and-gateway`.
 - **Sumopod live sandbox not exercised.** The adapter is covered by unit tests
   against a fake HTTP server and an integration test that creates a top-up and
   delivers a Svix-signed `payment.completed` webhook through the real handler.

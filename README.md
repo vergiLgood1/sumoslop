@@ -157,12 +157,15 @@ RAW='sk-...'   # shown once when the key is created
 curl -s localhost:8080/v1/chat/completions \
   -H "Authorization: Bearer $RAW" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
+  -d '{"model":"mimo-v2.6-flash:free","messages":[{"role":"user","content":"halo"}]}'
 ```
 
-To use the hosted Sumopod AI upstream instead, set `AI_PROVIDER=sumopod` and
-`SUMOPOD_AI_API_KEY` (optionally `SUMOPOD_AI_BASE_URL`). The adapter is tested only
-against a local fake HTTP server, not the hosted endpoint.
+To use the hosted TokenHarbor OpenAI-compatible upstream instead, set
+`AI_PROVIDER=sumopod`, `SUMOPOD_AI_API_KEY`, and
+`SUMOPOD_AI_BASE_URL=https://tokenharbor.ai/v1`. The seeded catalogue exposes
+`mimo-v2.6-flash:free` and `deepseek-v4.1-flash:free`. Put the key in `api/.env` or
+the process environment; never in `web/` or a `VITE_*` variable. The adapter is tested
+against a local fake OpenAI-compatible server, not live TokenHarbor.
 
 ### Try container deployments locally
 
@@ -262,17 +265,18 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 | Catalogue | Implemented | Authenticated list and filter; writes restricted to admins |
 | Admin users | Implemented | Role and status changes with self and last-admin guards |
 | Settings and profile | Implemented | Profile and password forms backed by `/me` |
-| AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground with temp attachments (text/PDF/image, 3 files, 5 MB, 15-min TTL) and AI modes, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, Sumopod adapter tested against fake server |
+| AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground with temp attachments (text/PDF/image, 3 files, 5 MB, 15-min TTL) and AI modes, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, TokenHarbor/Sumopod adapter tested against a fake server |
 | Overview ledger `usage` entries | Implemented | AI debits use `kind=usage` and the `Pemakaian` label; wallet and summary return available balance minus active holds |
 | Container Deployment | Implemented | Seeded allowlisted templates, real Docker containers via Engine API (`DOCKER_HOST`/Unix socket), create/start/stop/restart/delete, status reconcile, CPU/memory limits and per-user quota, console list/create/detail/templates; needs a Docker host, returns `503 runtime_unavailable` on Render free |
 | Out-of-scope template demos | Removed | User-to-user chat, Kanban, legacy AI chat, forms, galleries, workspaces, notifications and Exclusive routes deleted; remaining non-demo sidebar entries are disabled placeholders |
 
 ## Known gaps
 
-- The Sumopod AI adapter (`AI_PROVIDER=sumopod`) is verified against a local fake HTTP
-  server, not hosted `ai.sumopod.com`. The default `AI_PROVIDER=fake` needs no
-  credentials and exercises the full billing and gateway flow locally. Streaming SSE,
-  tools/function calling, OCR for scanned PDFs, embeddings, per-key credit limits,
+- The OpenAI-compatible AI adapter (`AI_PROVIDER=sumopod`) is verified against a local
+  fake HTTP server, not live TokenHarbor or Sumopod. The default `AI_PROVIDER=fake`
+  needs no credentials and exercises the full billing and gateway flow locally.
+  Streaming SSE, tools/function calling, OCR for scanned PDFs, embeddings, per-key
+  credit limits,
   model restrictions, and admin model CRUD are not implemented. Prompts and completions
   are not stored; temporary attachments expire after 15 minutes. See
   [`docs/api.md#ai-marketplace-and-gateway`](docs/api.md#ai-marketplace-and-gateway).

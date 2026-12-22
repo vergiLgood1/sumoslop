@@ -53,6 +53,9 @@ services:
       ALLOWED_ORIGINS: http://localhost:5173
       PAYMENT_PROVIDER: sandbox
       PAYMENT_WEBHOOK_SECRET: dev-secret-change-me
+      AI_PROVIDER: ${AI_PROVIDER:-fake}
+      SUMOPOD_AI_API_KEY: ${SUMOPOD_AI_API_KEY:-}
+      SUMOPOD_AI_BASE_URL: ${SUMOPOD_AI_BASE_URL:-https://tokenharbor.ai/v1}
       SANDBOX_BASE_URL: http://localhost:8080/sandbox
       WEBHOOK_TARGET: http://localhost:8080/api/v1/webhooks/payments
       CONTAINER_BIND_HOST: 127.0.0.1

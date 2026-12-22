@@ -44,9 +44,14 @@ services:
         value: none
       - key: PAYMENT_WEBHOOK_SECRET
         generateValue: true
-      # Demo AI provider runs without an external key. Switch to sumopod in the dashboard.
+      # Demo AI provider runs without an external key. Set AI_PROVIDER=sumopod in the
+      # dashboard and add the upstream key to call TokenHarbor.
       - key: AI_PROVIDER
         value: fake
+      - key: SUMOPOD_AI_BASE_URL
+        value: https://tokenharbor.ai/v1
+      - key: SUMOPOD_AI_API_KEY
+        sync: false
       - key: AI_RATE_LIMIT_PER_MINUTE
         value: "60"
       # Optional admin bootstrap. Render prompts for both values on first sync.

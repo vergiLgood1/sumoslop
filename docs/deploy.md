@@ -28,8 +28,10 @@ static site, then redeploy both.
    Blueprint sets `autoDeployTrigger: checksPass`, so Render waits for those checks
    before redeploying after the first sync.
 2. In the Render Dashboard, choose **New > Blueprint** and select the repository.
-3. Render prompts for the two `sync: false` values. Enter a bootstrap admin email and
-   a password of at least 12 characters. No shell access is needed on the free plan.
+3. Render prompts for the three `sync: false` values. Enter a bootstrap admin email
+   and a password of at least 12 characters. The AI key is optional while
+   `AI_PROVIDER=fake`; add it when enabling the hosted upstream. No shell access is
+   needed on the free plan.
 4. Apply the Blueprint. The API image runs pending migrations on start, then creates or
    promotes the bootstrap admin, then serves traffic.
 5. Confirm the API is live:
@@ -62,9 +64,9 @@ against `/healthz`, and web typecheck, tests and build.
 | `SESSION_COOKIE` | no | `sumoslop_session` |
 | `SESSION_TTL` | no | `168h` |
 | `PAYMENT_PROVIDER` | no | defaults to `sandbox`; set `sumopod` for Managed Payment |
-| `AI_PROVIDER` | no | `fake` in the Blueprint; set `sumopod` to call hosted AI upstream |
+| `AI_PROVIDER` | no | `fake` in the Blueprint; set `sumopod` to call the hosted OpenAI-compatible upstream |
 | `SUMOPOD_AI_API_KEY` | for `AI_PROVIDER=sumopod` | upstream model provider API key |
-| `SUMOPOD_AI_BASE_URL` | no | defaults to `https://ai.sumopod.com/v1`; must be `https` in production |
+| `SUMOPOD_AI_BASE_URL` | no | Blueprint uses `https://tokenharbor.ai/v1`; must be `https` in production |
 | `AI_RATE_LIMIT_PER_MINUTE` | no | defaults to `60`; per API key and playground user, `0` disables |
 | `DOCKER_HOST` | no | defaults to `unix:///var/run/docker.sock`; Docker Engine endpoint for container deployments |
 | `CONTAINER_BIND_HOST` | no | defaults to `127.0.0.1`; host IP containers publish ports on |
@@ -90,11 +92,12 @@ automatic `RENDER_EXTERNAL_URL` fills that role. Set `PUBLIC_BASE_URL` explicitl
 any other host.
 
 The Blueprint sets `AI_PROVIDER=fake`, so the AI Marketplace demo needs no external
-credentials. To switch to the hosted Sumopod AI upstream, set
-`AI_PROVIDER=sumopod`, `SUMOPOD_AI_API_KEY`, and optionally
-`SUMOPOD_AI_BASE_URL` (defaults to `https://ai.sumopod.com/v1`, `https` required in
-production), then redeploy. Keep `AI_RATE_LIMIT_PER_MINUTE` at `60` or tune per key
-and playground user.
+credentials. To switch to the hosted TokenHarbor upstream, set
+`AI_PROVIDER=sumopod` and `SUMOPOD_AI_API_KEY`, keep
+`SUMOPOD_AI_BASE_URL=https://tokenharbor.ai/v1` (`https` required in production), then
+redeploy. The seeded catalogue exposes `mimo-v2.6-flash:free` and
+`deepseek-v4.1-flash:free`. Keep `AI_RATE_LIMIT_PER_MINUTE` at `60` or tune per key and
+playground user.
 
 The Blueprint uses the local sandbox provider by default, which needs no external
 credentials. To use Sumopod Managed Payment, set `PAYMENT_PROVIDER=sumopod` plus
