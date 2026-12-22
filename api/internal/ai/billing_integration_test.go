@@ -38,14 +38,14 @@ func newBillingFixture(t *testing.T, balance int64) (*ai.Service, *store.Pool, u
 	m := ai.Model{
 		ID: "test-model", DisplayName: "Test", UpstreamModel: "test-model",
 		ContextWindow: 1000, MaxOutputTokens: 100,
-		InputPricePer1M: 1_000_000, OutputPricePer1M: 2_000_000, IsActive: true,
+		InputPricePer1M: 1_000_000, OutputPricePer1M: 2_000_000, SupportsVision: true, IsActive: true,
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO ai_models
 		(id, display_name, description, upstream_model, context_window, max_output_tokens,
-		 input_price_per_1m, output_price_per_1m, is_active)
-		VALUES ($1,$2,'',$3,$4,$5,$6,$7,true)`,
+		 input_price_per_1m, output_price_per_1m, supports_vision, is_active)
+		VALUES ($1,$2,'',$3,$4,$5,$6,$7,$8,true)`,
 		m.ID, m.DisplayName, m.UpstreamModel, m.ContextWindow, m.MaxOutputTokens,
-		m.InputPricePer1M, m.OutputPricePer1M); err != nil {
+		m.InputPricePer1M, m.OutputPricePer1M, m.SupportsVision); err != nil {
 		t.Fatal(err)
 	}
 	return ai.NewService(pool, nil, audit.NewService(pool)), pool, u.ID, m

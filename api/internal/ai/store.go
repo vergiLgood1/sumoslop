@@ -13,13 +13,13 @@ import (
 )
 
 const modelColumns = `id, display_name, description, upstream_model, context_window,
-	max_output_tokens, input_price_per_1m, output_price_per_1m, is_active, created_at`
+	max_output_tokens, input_price_per_1m, output_price_per_1m, supports_vision, is_active, created_at`
 
 func scanModel(row pgx.Row) (Model, error) {
 	var m Model
 	err := row.Scan(
 		&m.ID, &m.DisplayName, &m.Description, &m.UpstreamModel, &m.ContextWindow,
-		&m.MaxOutputTokens, &m.InputPricePer1M, &m.OutputPricePer1M, &m.IsActive, &m.CreatedAt,
+		&m.MaxOutputTokens, &m.InputPricePer1M, &m.OutputPricePer1M, &m.SupportsVision, &m.IsActive, &m.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Model{}, ErrNotFound

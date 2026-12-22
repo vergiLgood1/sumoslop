@@ -67,6 +67,7 @@ type Model struct {
 	InputPricePer1M  int64     `json:"input_price_per_1m"`
 	OutputPricePer1M int64     `json:"output_price_per_1m"`
 	Currency         string    `json:"currency"`
+	SupportsVision   bool      `json:"supports_vision"`
 	IsActive         bool      `json:"is_active"`
 	CreatedAt        time.Time `json:"-"`
 }

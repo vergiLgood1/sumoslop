@@ -50,7 +50,7 @@ func Lock(t *testing.T, pool *store.Pool) {
 func Reset(t *testing.T, pool *store.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
-		`TRUNCATE users, sessions, wallets, ledger_entries, topups, payment_events, audit_logs, products, ai_usage, ai_api_keys, ai_models, containers, container_templates RESTART IDENTITY CASCADE`); err != nil {
+		`TRUNCATE users, sessions, wallets, ledger_entries, topups, payment_events, audit_logs, products, ai_usage, ai_api_keys, ai_attachments, ai_models, containers, container_templates RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 }
