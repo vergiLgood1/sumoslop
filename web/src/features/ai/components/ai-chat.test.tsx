@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api-error';
 
 import type { AIModel, ChatInput, ChatResult } from '../api/types';
 
-import { PlaygroundChat } from './playground-chat';
+import { AIChat } from './ai-chat';
 
 const models: AIModel[] = [
   {
@@ -49,11 +49,11 @@ function result(overrides: Partial<ChatResult> = {}): ChatResult {
 }
 
 function renderChat(onSend = vi.fn<(input: ChatInput) => Promise<ChatResult>>()) {
-  render(<PlaygroundChat models={models} onSend={onSend} />);
+  render(<AIChat models={models} onSend={onSend} />);
   return { onSend };
 }
 
-describe('PlaygroundChat', () => {
+describe('AIChat', () => {
   it('sends the full conversation history in order', async () => {
     const user = userEvent.setup();
     const onSend = vi
@@ -83,6 +83,26 @@ describe('PlaygroundChat', () => {
         { role: 'assistant', content: 'halo juga' },
         { role: 'user', content: 'lanjut' }
       ]
+    });
+  });
+
+  it('sends with the selected model and shows its pricing', async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn().mockResolvedValue(result());
+    renderChat(onSend);
+
+    await user.click(screen.getByRole('button', { name: 'Pilih model' }));
+    expect(await screen.findByText('Qwen 3.7 Flash')).toBeInTheDocument();
+    expect(screen.getByText(/Rp\s?800\/1M input/)).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /Qwen 3.7 Flash/ }));
+
+    await user.type(screen.getByLabelText('Pesan'), 'halo');
+    await user.click(screen.getByRole('button', { name: 'Kirim' }));
+
+    expect(await screen.findByText('halo juga')).toBeInTheDocument();
+    expect(onSend).toHaveBeenCalledWith({
+      model: 'qwen3.7-flash',
+      messages: [{ role: 'user', content: 'halo' }]
     });
   });
 
@@ -121,7 +141,7 @@ describe('PlaygroundChat', () => {
     expect(screen.getByLabelText('Pesan')).toBeEnabled();
   });
 
-  it('clears the conversation with New Chat', async () => {
+  it('starts a new conversation and keeps the previous one in history', async () => {
     const user = userEvent.setup();
     renderChat(vi.fn().mockResolvedValue(result()));
 
@@ -129,11 +149,16 @@ describe('PlaygroundChat', () => {
     await user.click(screen.getByRole('button', { name: 'Kirim' }));
     expect(await screen.findByText('halo juga')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'New Chat' }));
+    await user.click(screen.getByRole('button', { name: 'Percakapan baru' }));
 
     expect(screen.queryByText('halo juga')).not.toBeInTheDocument();
-    expect(screen.queryByText('halo')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Pesan Anda')).not.toBeInTheDocument();
+    expect(screen.getByText('Mau mulai dari mana?')).toBeInTheDocument();
     expect(screen.getByLabelText('Pesan')).toHaveValue('');
+
+    const historyItem = screen.getByRole('button', { name: 'halo' });
+    await user.click(historyItem);
+    expect(await screen.findByText('halo juga')).toBeInTheDocument();
   });
 
   it('shows an insufficient balance error and restores the unsent text', async () => {
