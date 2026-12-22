@@ -72,7 +72,7 @@ describe('AppSidebar', () => {
     expect(screen.queryByRole('link', { name: 'VPS' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute(
       'href',
-      '/dashboard/ai/playground'
+      '/dashboard/ai/chat'
     );
     expect(screen.getByRole('link', { name: 'API Services' })).toHaveAttribute(
       'href',

@@ -88,8 +88,8 @@ function matchesPath(pathname: string, url: string) {
   return pathname === url || (url !== '/' && url !== '#' && pathname.startsWith(`${url}/`));
 }
 
-// The current page's nav link: the longest URL that matches, so /dashboard/workspaces/team
-// highlights Teams only, not Workspaces too, while /dashboard/product/1 still highlights Product.
+// The current page's nav link: the longest URL that matches, so /dashboard/containers/templates
+// highlights Templates only, not Pods too, while /dashboard/containers/1 still highlights Deployments.
 function getActiveUrl(pathname: string, groups: NavGroup[]) {
   const urls = groups.flatMap((group) =>
     group.items.flatMap((item) => [
@@ -320,10 +320,6 @@ function NavUser() {
                   Billing
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => navigate('/dashboard/notifications')}>
-                <Icons.notification />
-                Notifications
-              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => navigate('/dashboard/settings')}>
                 <Icons.settings />
                 Settings

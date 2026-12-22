@@ -31,28 +31,33 @@ const ROUTES = [
   '/dashboard/product/new',
   '/dashboard/product/42',
   '/dashboard/users',
-  '/dashboard/kanban',
-  '/dashboard/chat',
-  '/dashboard/ai-chat',
-  '/dashboard/notifications',
   '/dashboard/settings',
   '/dashboard/settings/profile',
   '/dashboard/settings/account',
   '/dashboard/settings/appearance',
-  '/dashboard/settings/notifications',
   '/dashboard/profile',
-  '/dashboard/workspaces',
-  '/dashboard/workspaces/team',
   '/dashboard/billing',
   '/dashboard/managed-payment',
   '/dashboard/ai/models',
-  '/dashboard/ai/playground',
+  '/dashboard/ai/chat',
   '/dashboard/ai/api-keys',
   '/dashboard/ai/usage',
   '/dashboard/containers',
   '/dashboard/containers/new',
   '/dashboard/containers/templates',
   '/dashboard/containers/c1',
+  '/maintenance',
+  '/dashboard/route-that-does-not-exist'
+];
+
+const REMOVED_ROUTES = [
+  '/dashboard/chat',
+  '/dashboard/ai-chat',
+  '/dashboard/kanban',
+  '/dashboard/notifications',
+  '/dashboard/settings/notifications',
+  '/dashboard/workspaces',
+  '/dashboard/workspaces/team',
   '/dashboard/exclusive',
   '/dashboard/elements/states',
   '/dashboard/elements/icons',
@@ -61,9 +66,7 @@ const ROUTES = [
   '/dashboard/forms/advanced',
   '/dashboard/forms/multi-step',
   '/dashboard/forms/sheet-form',
-  '/dashboard/react-query',
-  '/maintenance',
-  '/dashboard/route-that-does-not-exist'
+  '/dashboard/react-query'
 ];
 
 describe('route table', () => {
@@ -79,12 +82,19 @@ describe('route table', () => {
     }
   });
 
-  const PORTED_CONTENT: Array<{ path: string; find: () => Promise<HTMLElement> }> = [
-    { path: '/dashboard/kanban', find: () => screen.findByRole('heading', { name: 'Kanban' }) },
+  it.each(REMOVED_ROUTES)('no longer serves %s', async (path) => {
+    render(<RouterProvider router={makeMemoryRouter(path, signedIn)} />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Halaman tidak ditemukan' })
+    ).toBeInTheDocument();
+  });
+
+  const CONTENT: Array<{ path: string; find: () => Promise<HTMLElement> }> = [
     { path: '/dashboard/ai/models', find: () => screen.findByRole('heading', { name: 'Model AI' }) },
     {
-      path: '/dashboard/ai/playground',
-      find: () => screen.findByRole('heading', { name: 'Playground' })
+      path: '/dashboard/ai/chat',
+      find: () => screen.findByRole('heading', { name: 'Chat AI' })
     },
     { path: '/dashboard/ai/api-keys', find: () => screen.findByRole('heading', { name: 'API Keys' }) },
     { path: '/dashboard/ai/usage', find: () => screen.findByRole('heading', { name: 'Usage' }) },
@@ -100,51 +110,10 @@ describe('route table', () => {
     {
       path: '/dashboard/containers/c1',
       find: () => screen.findByRole('heading', { name: 'Detail Container' })
-    },
-    { path: '/dashboard/chat', find: () => screen.findByPlaceholderText('Search conversations') },
-    { path: '/dashboard/ai-chat', find: () => screen.findByRole('button', { name: /restart/i }) },
-    {
-      path: '/dashboard/notifications',
-      find: () => screen.findByRole('heading', { name: 'Notifications' })
-    },
-    {
-      path: '/dashboard/workspaces',
-      find: () => screen.findByRole('heading', { name: 'Workspaces' })
-    },
-    {
-      path: '/dashboard/workspaces/team',
-      find: () => screen.findByRole('heading', { level: 1, name: 'Team Management' })
-    },
-    {
-      path: '/dashboard/exclusive',
-      find: () => screen.findByRole('heading', { name: 'Exclusive Area' })
-    },
-    { path: '/dashboard/forms', find: () => screen.findByRole('heading', { name: 'Basic Form' }) },
-    { path: '/dashboard/forms/basic', find: () => screen.findByRole('heading', { name: 'Basic Form' }) },
-    {
-      path: '/dashboard/forms/advanced',
-      find: () => screen.findByRole('heading', { name: 'Advanced Forms' })
-    },
-    {
-      path: '/dashboard/forms/multi-step',
-      find: () => screen.findByRole('heading', { name: 'Multi-Step Form' })
-    },
-    {
-      path: '/dashboard/forms/sheet-form',
-      find: () => screen.findByRole('heading', { name: 'Sheet & Dialog Forms' })
-    },
-    { path: '/dashboard/elements/icons', find: () => screen.findByRole('heading', { name: 'Icons' }) },
-    {
-      path: '/dashboard/elements/states',
-      find: () => screen.findByRole('heading', { name: 'Error & Empty States' })
-    },
-    {
-      path: '/dashboard/react-query',
-      find: () => screen.findByRole('heading', { name: 'React Query' })
     }
   ];
 
-  it.each(PORTED_CONTENT)('renders the ported content of $path', async ({ path, find }) => {
+  it.each(CONTENT)('renders the content of $path', async ({ path, find }) => {
     render(<RouterProvider router={makeMemoryRouter(path, signedIn)} />);
 
     // Pages are lazy chunks, so their content lands a tick after the shell.

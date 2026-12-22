@@ -15,7 +15,7 @@ const groups: NavGroup[] = [
       {
         title: 'Pro',
         url: '#',
-        items: [{ title: 'Exclusive', url: '/dashboard/exclusive', access: { plan: 'pro' } }]
+        items: [{ title: 'Pro only', url: '/dashboard/pro-only', access: { plan: 'pro' } }]
       },
       { title: 'Users', url: '/dashboard/users', access: { role: 'admin' } }
     ]
@@ -39,7 +39,7 @@ describe('useNav', () => {
 
     const { result } = renderHook(() => useNav(groups), { wrapper });
 
-    expect(paths(result.current)).not.toContain('/dashboard/exclusive');
+    expect(paths(result.current)).not.toContain('/dashboard/pro-only');
     expect(paths(result.current)).toContain('/dashboard/overview');
   });
 
@@ -48,7 +48,7 @@ describe('useNav', () => {
 
     const { result } = renderHook(() => useNav(groups), { wrapper });
 
-    expect(paths(result.current)).toContain('/dashboard/exclusive');
+    expect(paths(result.current)).toContain('/dashboard/pro-only');
   });
 
   it('hides admin-only items from regular users', () => {
@@ -84,7 +84,7 @@ describe('useNav', () => {
     const { result } = renderHook(() => useNav(navGroups), { wrapper });
     const services = result.current.find((group) => group.label === 'Services');
     expect(services?.items.map((item) => [item.title, item.url])).toEqual([
-      ['Chat', '/dashboard/ai/playground'],
+      ['Chat', '/dashboard/ai/chat'],
       ['AI', '#'],
       ['Apps (Services)', '#'],
       ['API Services', '/dashboard/ai/api-keys'],
@@ -110,7 +110,7 @@ describe('useNav', () => {
     expect(learn?.url).toBe('#');
     const chat = allItems.find((item) => item.title === 'Chat');
     expect(chat?.disabled).toBeUndefined();
-    expect(chat?.url).toBe('/dashboard/ai/playground');
+    expect(chat?.url).toBe('/dashboard/ai/chat');
   });
 
   it('shows Pods deployments and templates under Infrastructure', () => {

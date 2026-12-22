@@ -6,8 +6,7 @@ import { cn } from '@/lib/utils';
 export const SETTINGS_SECTIONS = [
   { title: 'Profil', url: '/dashboard/settings/profile', icon: Icons.user },
   { title: 'Akun', url: '/dashboard/settings/account', icon: Icons.lock },
-  { title: 'Tampilan', url: '/dashboard/settings/appearance', icon: Icons.palette },
-  { title: 'Notifikasi', url: '/dashboard/settings/notifications', icon: Icons.notification }
+  { title: 'Tampilan', url: '/dashboard/settings/appearance', icon: Icons.palette }
 ] as const;
 
 /**

@@ -25,7 +25,7 @@ export const navGroups: NavGroup[] = [
     items: [
       {
         title: 'Chat',
-        url: '/dashboard/ai/playground',
+        url: '/dashboard/ai/chat',
         icon: 'chat',
         shortcut: ['c', 'c']
       },

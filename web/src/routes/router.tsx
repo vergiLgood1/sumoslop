@@ -66,17 +66,10 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
               element: lazyPage(() => import('./pages/product/edit'), 'ProductDetailPage')
             },
             { path: 'users', element: lazyPage(() => import('./pages/users'), 'UsersPage') },
-            {
-              path: 'react-query',
-              element: lazyPage(() => import('./pages/react-query'), 'ReactQueryPage')
-            },
-            { path: 'kanban', element: lazyPage(() => import('./pages/kanban'), 'KanbanPage') },
-            { path: 'chat', element: lazyPage(() => import('./pages/chat'), 'ChatPage') },
-            { path: 'ai-chat', element: lazyPage(() => import('./pages/ai-chat'), 'AiChatPage') },
             { path: 'ai/models', element: lazyPage(() => import('./pages/ai/models'), 'AIModelsPage') },
             {
-              path: 'ai/playground',
-              element: lazyPage(() => import('./pages/ai/playground'), 'AIPlaygroundPage')
+              path: 'ai/chat',
+              element: lazyPage(() => import('./pages/ai/chat'), 'AIChatPage')
             },
             {
               path: 'ai/api-keys',
@@ -102,19 +95,11 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
               path: 'containers/:id',
               element: lazyPage(() => import('./pages/containers/detail'), 'ContainerDetailPage')
             },
-            {
-              path: 'notifications',
-              element: lazyPage(() => import('./pages/notifications'), 'NotificationsPage')
-            },
             { path: 'profile', element: lazyPage(() => import('./pages/profile'), 'ProfilePage') },
             { path: 'billing', element: lazyPage(() => import('./pages/billing'), 'BillingPage') },
             {
               path: 'managed-payment',
               element: lazyPage(() => import('./pages/billing'), 'BillingPage')
-            },
-            {
-              path: 'exclusive',
-              element: lazyPage(() => import('./pages/exclusive'), 'ExclusivePage')
             },
             {
               path: 'settings',
@@ -145,47 +130,7 @@ export function buildRoutes(authValue?: AuthContextValue): RouteObject[] {
                     'SettingsAppearancePage'
                   )
                 },
-                {
-                  path: 'notifications',
-                  element: lazyPage(
-                    () => import('./pages/settings/notifications'),
-                    'SettingsNotificationsPage'
-                  )
-                }
               ]
-            },
-            {
-              path: 'workspaces',
-              element: lazyPage(() => import('./pages/workspaces/index'), 'WorkspacesPage')
-            },
-            {
-              path: 'workspaces/team',
-              element: lazyPage(() => import('./pages/workspaces/team'), 'WorkspacesTeamPage')
-            },
-            {
-              path: 'elements/states',
-              element: lazyPage(() => import('./pages/elements/states'), 'ElementsStatesPage')
-            },
-            {
-              path: 'elements/icons',
-              element: lazyPage(() => import('./pages/elements/icons'), 'ElementsIconsPage')
-            },
-            { path: 'forms', element: lazyPage(() => import('./pages/forms/index'), 'FormsPage') },
-            {
-              path: 'forms/basic',
-              element: lazyPage(() => import('./pages/forms/basic'), 'FormsBasicPage')
-            },
-            {
-              path: 'forms/advanced',
-              element: lazyPage(() => import('./pages/forms/advanced'), 'FormsAdvancedPage')
-            },
-            {
-              path: 'forms/multi-step',
-              element: lazyPage(() => import('./pages/forms/multi-step'), 'FormsMultiStepPage')
-            },
-            {
-              path: 'forms/sheet-form',
-              element: lazyPage(() => import('./pages/forms/sheet-form'), 'FormsSheetPage')
             },
             { path: '*', element: <NotFoundPage /> }
           ]

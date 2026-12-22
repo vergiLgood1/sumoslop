@@ -4,14 +4,14 @@ import PageContainer from '@/components/layout/page-container';
 import { aiMutations, aiQueries } from '@/features/ai/api/queries';
 import { PlaygroundChat } from '@/features/ai/components/playground-chat';
 
-export function AIPlaygroundPage() {
+export function AIChatPage() {
   const models = useQuery(aiQueries.models());
   const chat = useMutation(aiMutations.playgroundChat());
 
   return (
     <PageContainer
-      pageTitle='Playground'
-      pageDescription='Coba model AI memakai saldo wallet, lihat token dan biaya tiap jawaban.'
+      pageTitle='Chat AI'
+      pageDescription='Chat dengan model AI memakai saldo wallet, lihat token dan biaya tiap jawaban.'
     >
       <PlaygroundChat
         models={models.data ?? []}

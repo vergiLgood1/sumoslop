@@ -24,7 +24,7 @@ describe('SettingsNav', () => {
     renderAt('/dashboard/settings/profile');
 
     expect(screen.getByRole('link', { name: /profil/i })).toHaveAttribute('aria-current', 'page');
-    for (const name of [/profil/i, /akun/i, /tampilan/i, /notifikasi/i]) {
+    for (const name of [/profil/i, /akun/i, /tampilan/i]) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
   });

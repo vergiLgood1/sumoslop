@@ -8,7 +8,7 @@ export function SettingsLayout() {
   return (
     <PageContainer
       pageTitle='Pengaturan'
-      pageDescription='Kelola profil, keamanan akun, tampilan, dan notifikasi.'
+      pageDescription='Kelola profil, keamanan akun, dan tampilan.'
     >
       <div className='flex flex-col gap-6 lg:flex-row lg:gap-10'>
         <aside className='lg:sticky lg:top-4 lg:w-56 lg:shrink-0 lg:self-start'>

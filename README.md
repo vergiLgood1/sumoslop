@@ -7,9 +7,10 @@ Marketplace runs end to end against the wallet and a fake upstream provider by
 default; the Sumopod AI adapter is implemented and tested against a local fake HTTP
 server. The P1 Container Deployment feature runs real Docker containers through the
 Docker Engine API; it requires a reachable Docker daemon and returns
-`503 runtime_unavailable` where none exists (Render free). Kanban, chat, the legacy AI
-chat demo, forms and element galleries are carried over as local demos with no
-backend. The local sandbox payment provider is the default. The Sumopod Managed
+`503 runtime_unavailable` where none exists (Render free). Template-only demo pages
+outside the assessment scope (user-to-user chat, Kanban, legacy scripted AI chat,
+forms, galleries, workspaces, notifications and org-plan demo) are removed. The local
+sandbox payment provider is the default. The Sumopod Managed
 Payment adapter is implemented and tested against a fake Sumopod server; it has not
 run against hosted Sumopod yet because no API key was available.
 
@@ -261,7 +262,7 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 | AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, Sumopod adapter tested against fake server |
 | Overview ledger `usage` entries | Implemented | AI debits use `kind=usage` and the `Pemakaian` label; wallet and summary return available balance minus active holds |
 | Container Deployment | Implemented | Seeded allowlisted templates, real Docker containers via Engine API (`DOCKER_HOST`/Unix socket), create/start/stop/restart/delete, status reconcile, CPU/memory limits and per-user quota, console list/create/detail/templates; needs a Docker host, returns `503 runtime_unavailable` on Render free |
-| Kanban, chat, legacy AI chat, forms, galleries | Demo only | Local state and scripted data, no backend lifecycle |
+| Out-of-scope template demos | Removed | User-to-user chat, Kanban, legacy AI chat, forms, galleries, workspaces, notifications and Exclusive routes deleted; remaining non-demo sidebar entries are disabled placeholders |
 
 ## Known gaps
 

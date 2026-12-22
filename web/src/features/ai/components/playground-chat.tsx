@@ -129,7 +129,7 @@ export function PlaygroundChat({
       <CardHeader>
         <div className='flex flex-wrap items-start justify-between gap-3'>
           <div>
-            <CardTitle>Playground</CardTitle>
+            <CardTitle>Chat AI</CardTitle>
             <CardDescription>
               Uji model dengan saldo wallet. Prompt dan jawaban tidak disimpan di server.
             </CardDescription>

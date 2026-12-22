@@ -19,20 +19,20 @@ the UI but changed the data source or gate; **unused** = deliberately not carrie
 | Product create | `app/dashboard/product/new/**` | adapted | `POST /products` |
 | Product edit | `app/dashboard/product/[productId]/**` | adapted | `GET/PATCH/DELETE /products/{id}` |
 | Users | `app/dashboard/users/**`, `features/users/**` | adapted | `GET /users`, `PATCH /users/{id}`; role/status dialogs only, no user CRUD |
-| React Query demo | `app/dashboard/react-query/**`, `features/react-query-demo/**` | adapted | Next server prefetch dropped for a plain `useQuery` against PokéAPI |
-| Kanban | `app/dashboard/kanban/**`, `features/kanban/**` | ported | Zustand store + dnd-kit, in-memory demo data |
-| Chat | `app/dashboard/chat/**`, `features/chat/**` | ported | Zustand + scripted auto-replies, no backend |
-| AI chat | `app/dashboard/ai-chat/**`, `features/ai-chat/**` | adapted | Streamed locally from scripted turns; the template's `ai` SDK dependency was dropped |
-| Notifications | `app/dashboard/notifications/**`, `features/notifications/**` | ported | Local store, mark-as-read; header popover shares it |
-| Settings shell + 4 pages | `app/dashboard/settings/**`, `features/settings/**` | adapted | Layout route + index redirect; profile and password talk to `PATCH /me` and `POST /me/password`; appearance/notifications stay local |
+| React Query demo | `app/dashboard/react-query/**`, `features/react-query-demo/**` | removed | Ported once, then deleted as outside the assessment scope |
+| Kanban | `app/dashboard/kanban/**`, `features/kanban/**` | removed | Local-only board deleted as outside the assessment scope |
+| Chat | `app/dashboard/chat/**`, `features/chat/**` | removed | User-to-user demo deleted; the sidebar Chat item now opens the real AI chat |
+| AI chat | `app/dashboard/ai-chat/**`, `features/ai-chat/**` | removed | Scripted legacy demo deleted; real AI chat lives at `/dashboard/ai/chat` |
+| Notifications | `app/dashboard/notifications/**`, `features/notifications/**` | removed | Local-only notification centre and settings form deleted |
+| Settings shell + 3 pages | `app/dashboard/settings/**`, `features/settings/**` | adapted | Layout route + index redirect; profile and password talk to `PATCH /me` and `POST /me/password`; appearance stays local |
 | Profile | `app/dashboard/profile/[[...profile]]` | adapted | Clerk `<UserProfile>` replaced by this app's profile form (name + avatar URL) |
-| Workspaces | `app/dashboard/workspaces/**` | adapted | Clerk `<OrganizationList>` replaced by a card for the session organization |
-| Workspaces team | `app/dashboard/workspaces/team/[[...rest]]` | adapted | Clerk `<OrganizationProfile>` replaced by a members table (session user + fixtures) |
+| Workspaces | `app/dashboard/workspaces/**` | removed | Synthetic organization card deleted as outside the assessment scope |
+| Workspaces team | `app/dashboard/workspaces/team/[[...rest]]` | removed | Fixture members table deleted with the workspaces page |
 | Billing | `app/dashboard/billing/**`, `features/wallet` | adapted | Clerk plan gate replaced by `plan` from the session; real wallet, transactions and sandbox top-up flow |
-| Exclusive | `app/dashboard/exclusive/**` | adapted | Clerk organization-plan gate replaced by `plan !== 'pro'` fallback |
-| Forms showcase | `app/dashboard/forms/**`, `features/forms/**` | ported | TanStack Form field infrastructure copied to `web/src/components/forms` |
-| Elements: icons | `app/dashboard/elements/icons/**`, `features/elements/**` | ported | Gallery reads this app's `Icons` map |
-| Elements: states | `app/dashboard/elements/states/**` | ported | Empty/error/loading gallery |
+| Exclusive | `app/dashboard/exclusive/**` | removed | Pro-plan demo page deleted |
+| Forms showcase | `app/dashboard/forms/**`, `features/forms/**` | removed | Demo routes and feature files deleted; shared field infrastructure stays in `web/src/components/forms` |
+| Elements: icons | `app/dashboard/elements/icons/**`, `features/elements/**` | removed | Gallery deleted as outside the assessment scope |
+| Elements: states | `app/dashboard/elements/states/**` | removed | Gallery deleted as outside the assessment scope |
 | Sign in / sign up | `app/auth/sign-in/**`, `app/auth/sign-up/**` | adapted | Clerk forms replaced by this app's auth forms |
 | Not found | `app/dashboard/[...rest]/page.tsx`, `app/dashboard/not-found.tsx` | adapted | One client-side `NotFoundPage` for both levels |
 | Error | `app/dashboard/error.tsx` | adapted | `ErrorPage` is the router `errorElement` |

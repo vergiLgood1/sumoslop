@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AIPlaygroundPage } from './playground';
+import { AIChatPage } from './chat';
 
 const model = {
   id: 'gpt-4o-mini',
@@ -29,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('AIPlaygroundPage', () => {
+describe('AIChatPage', () => {
   it('posts the conversation and invalidates wallet, usage, and overview caches', async () => {
     const user = userEvent.setup();
     let body: unknown = null;
@@ -83,7 +83,7 @@ describe('AIPlaygroundPage', () => {
 
     render(
       <QueryClientProvider client={client}>
-        <AIPlaygroundPage />
+        <AIChatPage />
       </QueryClientProvider>
     );
 
