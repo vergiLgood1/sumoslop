@@ -1,23 +1,14 @@
 'use client';
 
+import { ChatHistory } from '@/components/chat/chat-history';
+import { Composer, type DraftAttachment } from '@/components/chat/composer';
 import {
-  IconAlertCircle,
-  IconCheck,
-  IconChevronDown,
-  IconLayoutSidebar,
-  IconPlus,
-} from '@tabler/icons-react';
-import { useRef, useState } from 'react';
+  Conversation,
+  type Thread,
+  type Turn,
+} from '@/components/chat/conversation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Kbd } from '@/components/ui/kbd';
 import {
   Sheet,
   SheetContent,
@@ -25,26 +16,36 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { ChatHistory } from '@/components/chat-03/chat-history';
-import { Composer } from '@/components/chat-03/composer';
-import {
-  Conversation,
-  type Thread,
-  type Turn,
-} from '@/components/chat-03/conversation';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { ApiError } from '@/lib/api-error';
-import { formatIDR } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import {
+  IconAlertCircle,
+  IconLayoutSidebar,
+  IconPlus,
+} from '@tabler/icons-react';
+import { useEffect, useRef, useState } from 'react';
 
-import type { AIModel, ChatInput, ChatMessage, ChatResult } from '../api/types';
+import type {
+  AIModel,
+  Attachment,
+  ChatInput,
+  ChatMessage,
+  ChatResult,
+  ReasoningMode,
+} from '../api/types';
 
 export type AIChatProps = {
   models: AIModel[];
   isLoadingModels?: boolean;
   modelsError?: boolean;
   onSend: (input: ChatInput) => Promise<ChatResult>;
+  onUploadAttachment: (file: File) => Promise<Attachment>;
+  onDeleteAttachment: (id: string) => Promise<void>;
 };
+
+const MAX_ATTACHMENTS = 3;
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const VISION_WARNING = 'Model ini tidak mendukung gambar.';
 
 function timeLabel() {
   try {
@@ -62,14 +63,59 @@ function titleFrom(text: string) {
   return words.length > 60 ? `${words.slice(0, 57)}…` : words;
 }
 
-function compactContext(tokens: number) {
-  if (tokens >= 1_000_000) {
-    return `${Number((tokens / 1_000_000).toFixed(1))}M`;
+function detectDraftKind(file: File): Attachment['kind'] {
+  if (
+    file.type.startsWith('image/') ||
+    /\.(png|jpe?g|webp|gif)$/i.test(file.name)
+  ) {
+    return 'image';
   }
-  if (tokens >= 1000) {
-    return `${Math.round(tokens / 1000)}K`;
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    return 'pdf';
   }
-  return String(tokens);
+  return 'text';
+}
+
+function guessMimeType(file: File, kind: Attachment['kind']) {
+  if (file.type) return file.type;
+  if (kind === 'pdf') return 'application/pdf';
+  if (kind === 'image') return 'image/*';
+  return 'text/plain';
+}
+
+function createPreviewUrl(file: File, kind: Attachment['kind']) {
+  if (kind !== 'image') return undefined;
+  try {
+    if (typeof URL.createObjectURL === 'function') {
+      return URL.createObjectURL(file);
+    }
+  } catch {
+    // Object URLs are optional in constrained environments.
+  }
+  return undefined;
+}
+
+function revokePreviewUrl(url?: string) {
+  if (!url) return;
+  try {
+    if (typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    // Ignore revoke failures so the UI can still drop the chip.
+  }
+}
+
+function attachmentErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    return (
+      error.fields?.attachments ??
+      error.fields?.file ??
+      error.fields?.reasoning_effort ??
+      error.message
+    );
+  }
+  return fallback;
 }
 
 export function AIChat({
@@ -77,6 +123,8 @@ export function AIChat({
   isLoadingModels,
   modelsError,
   onSend,
+  onUploadAttachment,
+  onDeleteAttachment,
 }: AIChatProps) {
   const activeModels = models.filter((model) => model.is_active);
   const [modelId, setModelId] = useState('');
@@ -88,23 +136,62 @@ export function AIChat({
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [mode, setMode] = useState<ReasoningMode>('auto');
+  const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
+  const [localNotice, setLocalNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const nextId = useRef(0);
+  const removedUploads = useRef(new Set<string>());
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
   const isMobile = useIsMobile();
+
+  useEffect(
+    () => () => {
+      for (const item of attachmentsRef.current) {
+        revokePreviewUrl(item.previewUrl);
+      }
+    },
+    []
+  );
 
   const activeThread = threads.find((thread) => thread.id === activeId) ?? null;
   const pending = activeThread?.turns.some((turn) => turn.streaming) ?? false;
+  const hasImageAttachment = attachments.some((item) => item.kind === 'image');
+  const derivedVisionWarning =
+    hasImageAttachment && selectedModel && !selectedModel.supports_vision
+      ? VISION_WARNING
+      : null;
+  const attachmentNotice = derivedVisionWarning ?? localNotice;
 
   function makeId(prefix: string) {
     nextId.current += 1;
     return `${prefix}-${nextId.current}`;
   }
 
+  function revokeDraftAttachments(items: DraftAttachment[]) {
+    for (const item of items) {
+      if (item.status === 'uploading') {
+        removedUploads.current.add(item.localId);
+      }
+      revokePreviewUrl(item.previewUrl);
+    }
+  }
+
+  function clearDraftAttachments() {
+    revokeDraftAttachments(attachments);
+    setAttachments([]);
+    setLocalNotice(null);
+  }
+
   function newChat() {
     setActiveId(null);
     setDraft('');
     setError(null);
+    revokeDraftAttachments(attachments);
+    setAttachments([]);
+    setLocalNotice(null);
   }
 
   function openThread(id: string) {
@@ -116,6 +203,14 @@ export function AIChat({
     setThreads(next);
     if (activeId && !next.some((thread) => thread.id === activeId)) {
       setActiveId(null);
+    }
+  }
+
+  function handleModelChange(id: string) {
+    setModelId(id);
+    const next = activeModels.find((model) => model.id === id);
+    if (next?.supports_vision) {
+      setLocalNotice((current) => (current === VISION_WARNING ? null : current));
     }
   }
 
@@ -133,8 +228,36 @@ export function AIChat({
     if (before.length === 0) {
       setActiveId(null);
     }
+    revokeDraftAttachments(attachments);
+    setAttachments(
+      (turn.attachments ?? []).map((attachment) => ({
+        localId: `edit-${attachment.id}`,
+        filename: attachment.filename,
+        mime_type: attachment.mime_type,
+        kind: attachment.kind,
+        size_bytes: attachment.size_bytes,
+        status: 'done' as const,
+        attachment,
+      }))
+    );
     setDraft(turn.text);
+    setLocalNotice(null);
     setError(null);
+  }
+
+  function buildInput(
+    model: string,
+    messages: ChatMessage[],
+    attachmentIds: string[]
+  ): ChatInput {
+    const input: ChatInput = { model, messages };
+    if (attachmentIds.length > 0) {
+      input.attachments = attachmentIds;
+    }
+    if (mode !== 'auto') {
+      input.reasoning_effort = mode;
+    }
+    return input;
   }
 
   async function regenerateTurn(turnId: string) {
@@ -151,6 +274,8 @@ export function AIChat({
     if (messages.length === 0 || messages[messages.length - 1]?.role !== 'user') {
       return;
     }
+    const lastUser = [...before].reverse().find((turn) => turn.role === 'user');
+    const attachmentIds = (lastUser?.attachments ?? []).map((item) => item.id);
     const replacement: Turn = {
       ...target,
       text: '',
@@ -166,7 +291,7 @@ export function AIChat({
     );
     setError(null);
     try {
-      const result = await onSend({ model: selectedModelId, messages });
+      const result = await onSend(buildInput(selectedModelId, messages, attachmentIds));
       setThreads((current) =>
         current.map((thread) =>
           thread.id === activeThread.id
@@ -187,9 +312,7 @@ export function AIChat({
             : thread
         )
       );
-      setError(
-        err instanceof ApiError ? err.message : 'Gagal mengirim pesan'
-      );
+      setError(attachmentErrorMessage(err, 'Gagal mengirim pesan'));
     }
   }
 
@@ -207,9 +330,117 @@ export function AIChat({
     };
   }
 
+  function uploadFile(file: File, draftItem: DraftAttachment) {
+    void onUploadAttachment(file)
+      .then((uploaded) => {
+        if (removedUploads.current.has(draftItem.localId)) {
+          removedUploads.current.delete(draftItem.localId);
+          onDeleteAttachment(uploaded.id).catch(() => {});
+          return;
+        }
+        setAttachments((current) =>
+          current.map((item) =>
+            item.localId === draftItem.localId
+              ? {
+                  ...item,
+                  filename: uploaded.filename,
+                  mime_type: uploaded.mime_type,
+                  kind: uploaded.kind,
+                  size_bytes: uploaded.size_bytes,
+                  status: 'done' as const,
+                  attachment: uploaded,
+                  error: undefined,
+                }
+              : item
+          )
+        );
+      })
+      .catch((err) => {
+        if (removedUploads.current.has(draftItem.localId)) {
+          removedUploads.current.delete(draftItem.localId);
+          return;
+        }
+        const message = attachmentErrorMessage(err, 'Gagal mengunggah lampiran');
+        setAttachments((current) =>
+          current.map((item) =>
+            item.localId === draftItem.localId
+              ? { ...item, status: 'error' as const, error: message }
+              : item
+          )
+        );
+      });
+  }
+
+  function handleAddFiles(files: File[]) {
+    if (files.length === 0) return;
+    let notice: string | null = null;
+    let slots = MAX_ATTACHMENTS - attachments.length;
+    for (const file of files) {
+      if (slots <= 0) {
+        notice = 'Maksimal 3 lampiran per pesan.';
+        break;
+      }
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        notice = 'Ukuran file maksimal 5 MB.';
+        continue;
+      }
+      const kind = detectDraftKind(file);
+      if (kind === 'image' && selectedModel && !selectedModel.supports_vision) {
+        notice = VISION_WARNING;
+        continue;
+      }
+      slots -= 1;
+      const draftItem: DraftAttachment = {
+        localId: makeId('att'),
+        filename: file.name,
+        mime_type: guessMimeType(file, kind),
+        kind,
+        size_bytes: file.size,
+        status: 'uploading',
+        previewUrl: createPreviewUrl(file, kind),
+      };
+      setAttachments((current) => [...current, draftItem]);
+      uploadFile(file, draftItem);
+    }
+    setLocalNotice(notice);
+  }
+
+  function handleRemoveAttachment(localId: string) {
+    const target = attachments.find((item) => item.localId === localId);
+    if (!target) return;
+    if (target.status === 'uploading') {
+      removedUploads.current.add(localId);
+    }
+    revokePreviewUrl(target.previewUrl);
+    setAttachments((current) =>
+      current.filter((item) => item.localId !== localId)
+    );
+    if (target.status === 'done' && target.attachment) {
+      const attachmentId = target.attachment.id;
+      onDeleteAttachment(attachmentId).catch((err) => {
+        setError(attachmentErrorMessage(err, 'Gagal menghapus lampiran'));
+      });
+    }
+  }
+
   async function handleSend() {
+    if (!selectedModelId || pending) return;
     const trimmed = draft.trim();
-    if (!trimmed || !selectedModelId || pending) return;
+    const hasUploading = attachments.some((item) => item.status === 'uploading');
+    const hasError = attachments.some((item) => item.status === 'error');
+    const ready = attachments.flatMap((item) =>
+      item.status === 'done' && item.attachment ? [item.attachment] : []
+    );
+    if (
+      attachments.some((item) => item.kind === 'image') &&
+      selectedModel &&
+      !selectedModel.supports_vision
+    ) {
+      setLocalNotice(VISION_WARNING);
+      return;
+    }
+    if (hasUploading || hasError) return;
+    if (!trimmed && ready.length === 0) return;
 
     const existing = threads.find((thread) => thread.id === activeId);
     const threadId = existing?.id ?? makeId('thread');
@@ -220,6 +451,7 @@ export function AIChat({
       role: 'user',
       text: trimmed,
       day: 'today',
+      ...(ready.length > 0 ? { attachments: ready } : {}),
     };
     const assistantTurn: Turn = {
       id: assistantId,
@@ -234,6 +466,8 @@ export function AIChat({
         .map((turn) => ({ role: turn.role, content: turn.text })),
       { role: 'user', content: trimmed },
     ];
+    const titleSource = trimmed || ready[0]?.filename || 'Lampiran';
+    const previewText = trimmed.slice(0, 80) || ready[0]?.filename || '';
     const updated = timeLabel();
     const previousPreview = existing?.preview;
 
@@ -243,7 +477,7 @@ export function AIChat({
           thread.id === threadId
             ? {
                 ...thread,
-                preview: trimmed.slice(0, 80),
+                preview: previewText,
                 updated,
                 group: 'today',
                 turns: [...thread.turns, userTurn, assistantTurn],
@@ -254,8 +488,8 @@ export function AIChat({
       return [
         {
           id: threadId,
-          title: titleFrom(trimmed),
-          preview: trimmed.slice(0, 80),
+          title: titleFrom(titleSource),
+          preview: previewText,
           updated,
           group: 'today',
           turns: [userTurn, assistantTurn],
@@ -268,7 +502,13 @@ export function AIChat({
     setError(null);
 
     try {
-      const result = await onSend({ model: selectedModelId, messages });
+      const result = await onSend(
+        buildInput(
+          selectedModelId,
+          messages,
+          ready.map((item) => item.id)
+        )
+      );
       setThreads((current) =>
         current.map((thread) =>
           thread.id === threadId
@@ -281,6 +521,7 @@ export function AIChat({
             : thread
         )
       );
+      clearDraftAttachments();
     } catch (err) {
       setThreads((current) =>
         current.flatMap((thread) => {
@@ -303,9 +544,7 @@ export function AIChat({
         setActiveId(null);
       }
       setDraft(trimmed);
-      setError(
-        err instanceof ApiError ? err.message : 'Gagal mengirim pesan'
-      );
+      setError(attachmentErrorMessage(err, 'Gagal mengirim pesan'));
     }
   }
 
@@ -316,7 +555,6 @@ export function AIChat({
       : activeModels.length === 0
         ? 'Belum ada model aktif.'
         : undefined;
-  const modelLabel = selectedModel?.display_name ?? statusMessage ?? 'Pilih model';
 
   return (
     <div className='relative flex min-h-0 flex-1 overflow-hidden bg-background'>
@@ -333,8 +571,8 @@ export function AIChat({
 
       <section className='flex min-h-0 min-w-0 flex-1 flex-col'>
         <h1 className='sr-only'>Chat AI</h1>
-        <header className='flex h-13 shrink-0 items-center gap-2.5 border-b px-4'>
-          {isMobile && (
+        {isMobile && (
+          <header className='flex h-13 shrink-0 items-center gap-2.5 border-b px-4'>
             <Button
               aria-label='Buka riwayat chat'
               className='size-7.5 rounded-lg text-muted-foreground'
@@ -344,58 +582,7 @@ export function AIChat({
             >
               <IconLayoutSidebar className='size-4' stroke={1.8} />
             </Button>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  aria-label='Pilih model'
-                  className='h-8 max-w-64 gap-1.5 rounded-lg px-2.5 text-[13px]'
-                  disabled={activeModels.length === 0}
-                  variant='secondary'
-                />
-              }
-            >
-              <span className='truncate'>{modelLabel}</span>
-              <IconChevronDown className='size-3 shrink-0 text-muted-foreground' stroke={2} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align='start'
-              className='w-75 rounded-xl p-1.5'
-              sideOffset={6}
-            >
-              <DropdownMenuGroup className='flex flex-col gap-0.5'>
-                {activeModels.map((model) => (
-                  <DropdownMenuItem
-                    className={cn(
-                      'gap-2.5 rounded-md px-2.5 py-2',
-                      model.id === selectedModelId && 'bg-muted'
-                    )}
-                    key={model.id}
-                    onClick={() => setModelId(model.id)}
-                  >
-                    <span className='flex min-w-0 grow flex-col gap-0.5'>
-                      <span className='flex items-center gap-1.5 font-medium text-[13px]/4'>
-                        {model.display_name}
-                      </span>
-                      <span className='truncate text-[11px]/3.5 text-muted-foreground'>
-                        {formatIDR(model.input_price_per_1m)}/1M input ·{' '}
-                        {formatIDR(model.output_price_per_1m)}/1M output
-                      </span>
-                    </span>
-                    {model.id === selectedModelId && (
-                      <IconCheck className='size-3.5' stroke={2.2} />
-                    )}
-                    <Kbd className='h-4.5 border border-border bg-background px-1.5 font-mono text-[10px]'>
-                      {compactContext(model.context_window)}
-                    </Kbd>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className='grow' />
-          {isMobile && (
+            <div className='grow' />
             <Button
               aria-label='Percakapan baru'
               className='size-7.5 rounded-lg text-muted-foreground'
@@ -405,8 +592,8 @@ export function AIChat({
             >
               <IconPlus className='size-4' stroke={1.8} />
             </Button>
-          )}
-        </header>
+          </header>
+        )}
 
         <Conversation
           busy={pending}
@@ -428,11 +615,20 @@ export function AIChat({
         )}
 
         <Composer
+          attachmentNotice={attachmentNotice}
+          attachments={attachments}
           disabled={activeModels.length === 0}
           draft={draft}
+          mode={mode}
+          models={activeModels}
+          onAddFiles={handleAddFiles}
           onDraft={setDraft}
+          onModeChange={setMode}
+          onModelChange={handleModelChange}
+          onRemoveAttachment={handleRemoveAttachment}
           onSend={() => void handleSend()}
           pending={pending}
+          selectedModelId={selectedModelId}
         />
       </section>
 

@@ -1,27 +1,27 @@
 'use client';
 
-import {
-  IconDots,
-  IconPencil,
-  IconPin,
-  IconPlus,
-  IconSearch,
-  IconTrash,
-  IconX,
-} from '@tabler/icons-react';
-import { useEffect, useMemo, useState } from 'react';
+import type { Thread } from '@/components/chat/conversation';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
-import type { Thread } from '@/components/chat-03/conversation';
+import {
+    IconDots,
+    IconPencil,
+    IconPin,
+    IconPlus,
+    IconSearch,
+    IconTrash,
+    IconX,
+} from '@tabler/icons-react';
+import { useEffect, useMemo, useState } from 'react';
 
 const groups: { key: Thread['group'] | 'pinned'; label: string }[] = [
   { key: 'pinned', label: 'Disematkan' },

@@ -3,10 +3,21 @@
 import {
   IconChevronDown,
   IconCopy,
+  IconFileText,
+  IconFileTypePdf,
   IconPencil,
+  IconPhoto,
   IconRefresh,
 } from '@tabler/icons-react';
 import React, { Fragment } from 'react';
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentTitle,
+} from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
 import {
   MessageScroller,
@@ -16,6 +27,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
+import type { Attachment as ChatAttachment } from '@/features/ai/api/types';
 import { formatIDR } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +42,7 @@ export type Turn = {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  attachments?: ChatAttachment[];
   meta?: TurnMeta;
   streaming?: boolean;
   day?: Thread['group'];
@@ -58,6 +71,47 @@ type Props = {
   onEdit: (turn: Turn) => void;
   onRegenerate: (turnId: string) => void;
 };
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function attachmentLabel(attachment: ChatAttachment) {
+  const kind =
+    attachment.kind === 'image' ? 'Gambar' : attachment.kind === 'pdf' ? 'PDF' : 'Teks';
+  return `${kind} · ${formatBytes(attachment.size_bytes)}`;
+}
+
+function AttachmentBubble({ attachments }: { attachments: ChatAttachment[] }) {
+  return (
+    <AttachmentGroup className='mb-2 max-w-full gap-1.5 py-0'>
+      {attachments.map((attachment) => (
+        <Attachment
+          className='min-w-0 bg-background'
+          key={attachment.id}
+          size='xs'
+          state='done'
+        >
+          <AttachmentMedia>
+            {attachment.kind === 'image' ? (
+              <IconPhoto stroke={1.8} />
+            ) : attachment.kind === 'pdf' ? (
+              <IconFileTypePdf stroke={1.8} />
+            ) : (
+              <IconFileText stroke={1.8} />
+            )}
+          </AttachmentMedia>
+          <AttachmentContent>
+            <AttachmentTitle>{attachment.filename}</AttachmentTitle>
+            <AttachmentDescription>{attachmentLabel(attachment)}</AttachmentDescription>
+          </AttachmentContent>
+        </Attachment>
+      ))}
+    </AttachmentGroup>
+  );
+}
 
 function copyText(text: string) {
   try {
@@ -176,8 +230,13 @@ export function Conversation({
                       messageId={turn.id}
                       role='group'
                     >
-                      <div className='max-w-105 rounded-[20px] bg-muted px-4 py-2.5 text-[15px]/5.5 whitespace-pre-wrap break-words'>
-                        {turn.text}
+                      <div className='max-w-105 rounded-[20px] bg-muted px-4 py-2.5 text-[15px]/5.5 break-words'>
+                        {turn.attachments && turn.attachments.length > 0 && (
+                          <AttachmentBubble attachments={turn.attachments} />
+                        )}
+                        {turn.text.trim().length > 0 && (
+                          <div className='whitespace-pre-wrap'>{turn.text}</div>
+                        )}
                       </div>
                       <div className='flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within/turn:opacity-100 group-hover/turn:opacity-100'>
                         {action(

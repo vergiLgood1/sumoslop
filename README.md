@@ -147,7 +147,10 @@ The repository ships a Render Blueprint at [`render.yaml`](render.yaml). It prov
 console and open **AI Marketplace** in the sidebar: **Models** lists the seeded
 catalogue and IDR prices, **API Keys** creates/rotates/revokes `sk-...` keys (the raw
 key is shown once), **Playground** bills a chat reply to the wallet and shows tokens
-and cost, and **Usage** lists every request. Gateway calls use the raw key:
+and cost, and **Usage** lists every request. The Playground composer accepts AI modes
+(Auto, Tanpa berpikir, Low, Medium, High) and temporary attachments up to 3 files per
+message, 5 MB each, with a 15-minute TTL: text/code, text-based PDFs, and images for
+vision-enabled models. Scanned/textless PDFs are rejected. Gateway calls use the raw key:
 
 ```bash
 RAW='sk-...'   # shown once when the key is created
@@ -259,7 +262,7 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 | Catalogue | Implemented | Authenticated list and filter; writes restricted to admins |
 | Admin users | Implemented | Role and status changes with self and last-admin guards |
 | Settings and profile | Implemented | Profile and password forms backed by `/me` |
-| AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, Sumopod adapter tested against fake server |
+| AI Marketplace and gateway | Implemented | Model catalogue and IDR pricing, API keys (create/rotate/revoke, one-time raw key), playground with temp attachments (text/PDF/image, 3 files, 5 MB, 15-min TTL) and AI modes, OpenAI-compatible non-streaming `/v1`, usage log, wallet holds and settlement; fake upstream default, Sumopod adapter tested against fake server |
 | Overview ledger `usage` entries | Implemented | AI debits use `kind=usage` and the `Pemakaian` label; wallet and summary return available balance minus active holds |
 | Container Deployment | Implemented | Seeded allowlisted templates, real Docker containers via Engine API (`DOCKER_HOST`/Unix socket), create/start/stop/restart/delete, status reconcile, CPU/memory limits and per-user quota, console list/create/detail/templates; needs a Docker host, returns `503 runtime_unavailable` on Render free |
 | Out-of-scope template demos | Removed | User-to-user chat, Kanban, legacy AI chat, forms, galleries, workspaces, notifications and Exclusive routes deleted; remaining non-demo sidebar entries are disabled placeholders |
@@ -269,8 +272,9 @@ GitHub Actions runs the same checks on every push to `main` and every pull reque
 - The Sumopod AI adapter (`AI_PROVIDER=sumopod`) is verified against a local fake HTTP
   server, not hosted `ai.sumopod.com`. The default `AI_PROVIDER=fake` needs no
   credentials and exercises the full billing and gateway flow locally. Streaming SSE,
-  tools/function calling, vision, embeddings, per-key credit limits, model restrictions,
-  and admin model CRUD are not implemented. Prompts and completions are not stored. See
+  tools/function calling, OCR for scanned PDFs, embeddings, per-key credit limits,
+  model restrictions, and admin model CRUD are not implemented. Prompts and completions
+  are not stored; temporary attachments expire after 15 minutes. See
   [`docs/api.md#ai-marketplace-and-gateway`](docs/api.md#ai-marketplace-and-gateway).
 - The Sumopod payment adapter is verified against a local fake provider server, not the hosted Sumopod sandbox or live mode. Creating a payment, Svix and token verification, and the three webhook statuses are covered by tests, but a real Sumopod API key has not been exercised yet. See [`docs/api.md#known-gaps`](docs/api.md#known-gaps).
 - No refunds, withdrawals or real subscription plans. `plan` is fixed to `free` and `organization` is a synthetic personal organization.

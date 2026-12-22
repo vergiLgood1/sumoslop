@@ -107,4 +107,106 @@ describe('AIChatPage', () => {
       ).toBe(true);
     });
   });
+
+  it('uploads and sends an attachment id, then deletes a removed attachment', async () => {
+    const user = userEvent.setup();
+    let chatBody: unknown = null;
+    let uploadForm: FormData | null = null;
+    const deleted: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      const method = init?.method ?? 'GET';
+      if (path.includes('/ai/models') && method === 'GET') {
+        return json(200, {
+          success: true,
+          time: '2026-12-18T00:00:00Z',
+          data: [model]
+        });
+      }
+      if (path.endsWith('/ai/attachments') && method === 'POST') {
+        uploadForm = init?.body as FormData;
+        const uploaded = uploadForm.get('file') as File;
+        return json(201, {
+          success: true,
+          time: '2026-12-18T00:00:00Z',
+          data: {
+            id: 'att-1',
+            filename: uploaded.name,
+            mime_type: uploaded.type || 'text/plain',
+            kind: 'text',
+            size_bytes: uploaded.size,
+            expires_at: '2026-12-18T00:15:00Z'
+          }
+        });
+      }
+      if (path.includes('/ai/attachments/') && method === 'DELETE') {
+        deleted.push(path);
+        return json(200, {
+          success: true,
+          time: '2026-12-18T00:00:00Z',
+          data: { id: 'att-1', deleted: true }
+        });
+      }
+      if (path.includes('/ai/playground/chat') && method === 'POST') {
+        chatBody = JSON.parse(String(init?.body));
+        return json(200, {
+          success: true,
+          time: '2026-12-18T00:00:00Z',
+          data: {
+            id: 'chatcmpl-1',
+            object: 'chat.completion',
+            created: 1766000000,
+            model: 'gpt-4o-mini',
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: 'sudah dibaca' },
+                finish_reason: 'stop'
+              }
+            ],
+            usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
+            cost: 6
+          }
+        });
+      }
+      throw new Error(`unexpected request: ${method} ${path}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <AIChatPage />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(screen.getByLabelText('Pesan')).toBeEnabled());
+    const file = new File(['halo file'], 'catatan.txt', { type: 'text/plain' });
+    await user.upload(screen.getByLabelText('Pilih file lampiran'), file);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Kirim' })).toBeEnabled()
+    );
+    expect(uploadForm).toBeInstanceOf(FormData);
+    expect((uploadForm as unknown as FormData).get('file')).toBe(file);
+
+    await user.click(screen.getByRole('button', { name: 'Kirim' }));
+    expect(await screen.findByText('sudah dibaca')).toBeInTheDocument();
+    expect(chatBody).toEqual({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: '' }],
+      attachments: ['att-1']
+    });
+
+    await user.upload(
+      screen.getByLabelText('Pilih file lampiran'),
+      new File(['lagi'], 'hapus.txt', { type: 'text/plain' })
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Hapus lampiran hapus.txt' })
+    );
+    await waitFor(() => expect(deleted).toHaveLength(1));
+    expect(deleted[0]).toContain('/ai/attachments/att-1');
+  });
 });

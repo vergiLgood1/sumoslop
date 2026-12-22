@@ -287,6 +287,15 @@ curl -s -b jar.txt -X POST "$BASE/api/v1/ai/playground/chat" \
   -H 'Content-Type: application/json' \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"halo"}]}'
 
+# Temporary playground attachment (text/code, text-based PDF, or image)
+curl -s -b jar.txt -X POST "$BASE/api/v1/ai/attachments" \
+  -F 'file=@catatan.txt'
+# Then reference the returned id from the last user message and delete when done
+curl -s -b jar.txt -X POST "$BASE/api/v1/ai/playground/chat" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"ringkas"}],"attachments":["<attachment-id>"],"reasoning_effort":"high"}'
+curl -s -b jar.txt -X DELETE "$BASE/api/v1/ai/attachments/<attachment-id>"
+
 # Usage log and key lifecycle
 curl -s -b jar.txt "$BASE/api/v1/ai/usage?page=1&limit=10"
 curl -s -b jar.txt -X POST "$BASE/api/v1/ai/keys/<uuid>/rotate"
@@ -312,6 +321,15 @@ Billing rules:
   completions are not stored, a repeat does not replay the old completion.
 - Streaming is not supported. `stream: true` is rejected; prompts, messages,
   completions, raw API keys, and `Authorization` headers are never stored or logged.
+- Playground chat accepts an optional `reasoning_effort` (`none`, `low`, `medium`,
+  `high`; omit for Auto) and forwards it to the provider. The gateway also accepts
+  `reasoning_effort` and rejects `attachments` with `unsupported_parameter`.
+- Playground-only attachments are temporary: max 3 files per message, max 5 MB per
+  file, 15-minute TTL, owner-scoped, deleted on request or by the expiry sweeper.
+  Text/code and text-based PDFs are extracted on upload; scanned/textless or broken
+  PDFs are rejected with 422. Images are accepted only for vision-enabled models
+  (`supports_vision`), stored as bytea, and sent to the provider as OpenAI-compatible
+  `image_url` data URIs. Attachment content is never logged or permanently stored.
 - Rate limiting is per API key on `/v1/*` and per user on playground, controlled by
   `AI_RATE_LIMIT_PER_MINUTE`.
 
