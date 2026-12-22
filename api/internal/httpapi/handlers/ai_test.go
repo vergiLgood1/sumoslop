@@ -1,8 +1,10 @@
 package handlers_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,6 +37,16 @@ type fakeAIService struct {
 	playgroundErr   error
 	lastInput       ai.ChatInput
 	playgroundCalls int
+
+	attachment        ai.Attachment
+	uploadErr         error
+	deleteErr         error
+	uploadCalls       int
+	lastUploadUser    uuid.UUID
+	lastUploadName    string
+	lastUploadData    []byte
+	lastDeleteUser    uuid.UUID
+	lastDeleteID      uuid.UUID
 }
 
 func (f *fakeAIService) ListActiveModels(ctx context.Context) ([]ai.Model, error) {
@@ -61,6 +73,18 @@ func (f *fakeAIService) PlaygroundChat(ctx context.Context, userID uuid.UUID, in
 	f.lastInput = input
 	return f.result, f.playgroundErr
 }
+func (f *fakeAIService) UploadAttachment(ctx context.Context, userID uuid.UUID, filename string, data []byte) (ai.Attachment, error) {
+	f.uploadCalls++
+	f.lastUploadUser = userID
+	f.lastUploadName = filename
+	f.lastUploadData = data
+	return f.attachment, f.uploadErr
+}
+func (f *fakeAIService) DeleteAttachment(ctx context.Context, userID, attachmentID uuid.UUID) error {
+	f.lastDeleteUser = userID
+	f.lastDeleteID = attachmentID
+	return f.deleteErr
+}
 
 func fixedKey() ai.APIKey {
 	return ai.APIKey{
@@ -84,6 +108,8 @@ func newAIServer(t *testing.T, fake *fakeAIService) http.Handler {
 	mux.Handle("DELETE /api/v1/ai/keys/{id}", auth(http.HandlerFunc(h.RevokeKey)))
 	mux.Handle("GET /api/v1/ai/usage", auth(http.HandlerFunc(h.Usage)))
 	mux.Handle("POST /api/v1/ai/playground/chat", auth(http.HandlerFunc(h.Playground)))
+	mux.Handle("POST /api/v1/ai/attachments", auth(http.HandlerFunc(h.UploadAttachment)))
+	mux.Handle("DELETE /api/v1/ai/attachments/{id}", auth(http.HandlerFunc(h.DeleteAttachment)))
 	return mux
 }
 
@@ -171,10 +197,18 @@ func TestAIKeyResponsesReturnRawOnlyOnce(t *testing.T) {
 }
 
 func TestAIRequiresSession(t *testing.T) {
-	rec := httptest.NewRecorder()
-	newAIServer(t, &fakeAIService{}).ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/ai/models", nil))
-	if rec.Code != 401 {
-		t.Fatalf("code=%d", rec.Code)
+	srv := newAIServer(t, &fakeAIService{})
+	cases := []struct{ method, path string }{
+		{"GET", "/api/v1/ai/models"},
+		{"POST", "/api/v1/ai/attachments"},
+		{"DELETE", "/api/v1/ai/attachments/11111111-1111-1111-1111-111111111111"},
+	}
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		if rec.Code != 401 {
+			t.Fatalf("%s %s code=%d body=%s", tc.method, tc.path, rec.Code, rec.Body)
+		}
 	}
 }
 
@@ -311,5 +345,133 @@ func TestAIPlaygroundRateLimit(t *testing.T) {
 	}
 	if fake.playgroundCalls != 1 {
 		t.Fatalf("calls=%d", fake.playgroundCalls)
+	}
+}
+
+func multipartRequest(t *testing.T, field, filename string, data []byte) (*bytes.Buffer, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	if field != "" {
+		part, err := w.CreateFormFile(field, filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &buf, w.FormDataContentType()
+}
+
+func authedMultipart(method, path, contentType string, body *bytes.Buffer) *http.Request {
+	req := httptest.NewRequest(method, path, body)
+	req.Header.Set("Content-Type", contentType)
+	req.AddCookie(&http.Cookie{Name: "sumoslop_session", Value: "tok"})
+	return req
+}
+
+func TestAIAttachmentUploadAndDelete(t *testing.T) {
+	attID := uuid.MustParse("12121212-1212-1212-1212-121212121212")
+	expires := time.Date(2026, 12, 22, 10, 15, 0, 0, time.UTC)
+	fake := &fakeAIService{attachment: ai.Attachment{
+		ID: attID, UserID: fixedUser.ID, Filename: "catatan.txt",
+		MimeType: "text/plain", Kind: ai.AttachmentKindText,
+		SizeBytes: 9, ExpiresAt: expires,
+	}}
+	srv := newAIServer(t, fake)
+
+	body, contentType := multipartRequest(t, "file", "../../catatan.txt", []byte("halo file"))
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedMultipart("POST", "/api/v1/ai/attachments", contentType, body))
+	if rec.Code != 201 {
+		t.Fatalf("upload code=%d body=%s", rec.Code, rec.Body)
+	}
+	if fake.uploadCalls != 1 || fake.lastUploadUser != fixedUser.ID ||
+		fake.lastUploadName != "catatan.txt" || string(fake.lastUploadData) != "halo file" {
+		t.Fatalf("upload call calls=%d user=%s name=%q data=%q",
+			fake.uploadCalls, fake.lastUploadUser, fake.lastUploadName, fake.lastUploadData)
+	}
+	envelope := decodeBody(t, rec)
+	data := envelope["data"].(map[string]any)
+	if data["id"] != attID.String() || data["filename"] != "catatan.txt" ||
+		data["mime_type"] != "text/plain" || data["kind"] != "text" ||
+		data["size_bytes"].(float64) != 9 || data["expires_at"] != "2026-12-22T10:15:00Z" {
+		t.Fatalf("upload data=%v", data)
+	}
+	if _, leaked := data["text_content"]; leaked {
+		t.Fatalf("response leaked text_content: %v", data)
+	}
+	if _, hasEnvelopeTime := envelope["time"]; !hasEnvelopeTime {
+		t.Fatalf("missing envelope time: %v", envelope)
+	}
+
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedRequest("DELETE", "/api/v1/ai/attachments/"+attID.String(), ""))
+	if rec.Code != 200 {
+		t.Fatalf("delete code=%d body=%s", rec.Code, rec.Body)
+	}
+	deleted := decodeBody(t, rec)["data"].(map[string]any)
+	if deleted["id"] != attID.String() || deleted["deleted"] != true {
+		t.Fatalf("delete data=%v", deleted)
+	}
+	if fake.lastDeleteUser != fixedUser.ID || fake.lastDeleteID != attID {
+		t.Fatalf("delete calls user=%s id=%s", fake.lastDeleteUser, fake.lastDeleteID)
+	}
+
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedRequest("DELETE", "/api/v1/ai/attachments/not-a-uuid", ""))
+	if rec.Code != 404 {
+		t.Fatalf("bad delete id code=%d body=%s", rec.Code, rec.Body)
+	}
+
+	fake.deleteErr = ai.ErrNotFound
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedRequest("DELETE", "/api/v1/ai/attachments/"+attID.String(), ""))
+	if rec.Code != 404 {
+		t.Fatalf("not found delete code=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
+func TestAIAttachmentUploadRejectsInvalidMultipart(t *testing.T) {
+	fake := &fakeAIService{}
+	srv := newAIServer(t, fake)
+
+	body, contentType := multipartRequest(t, "", "", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedMultipart("POST", "/api/v1/ai/attachments", contentType, body))
+	if rec.Code != 422 {
+		t.Fatalf("missing file code=%d body=%s", rec.Code, rec.Body)
+	}
+	errs := decodeBody(t, rec)["errors"].(map[string]any)
+	if errs["file"] != "file wajib diisi" {
+		t.Fatalf("errors=%v", errs)
+	}
+
+	oversize := bytes.Repeat([]byte("a"), ai.MaxAttachmentBytes+1)
+	body, contentType = multipartRequest(t, "file", "besar.txt", oversize)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, authedMultipart("POST", "/api/v1/ai/attachments", contentType, body))
+	if rec.Code != 422 {
+		t.Fatalf("oversize code=%d body=%s", rec.Code, rec.Body)
+	}
+	errs = decodeBody(t, rec)["errors"].(map[string]any)
+	if errs["file"] != "ukuran file maksimal 5 MB" {
+		t.Fatalf("errors=%v", errs)
+	}
+	if fake.uploadCalls != 0 {
+		t.Fatalf("service called %d times", fake.uploadCalls)
+	}
+
+	req := httptest.NewRequest("POST", "/api/v1/ai/attachments", strings.NewReader("bukan multipart"))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=abc")
+	req.AddCookie(&http.Cookie{Name: "sumoslop_session", Value: "tok"})
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != 400 {
+		t.Fatalf("malformed code=%d body=%s", rec.Code, rec.Body)
 	}
 }

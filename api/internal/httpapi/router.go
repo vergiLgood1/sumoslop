@@ -96,6 +96,8 @@ func NewRouter(deps Deps) http.Handler {
 				r.Post("/ai/keys/{id}/rotate", deps.AI.RotateKey)
 				r.Delete("/ai/keys/{id}", deps.AI.RevokeKey)
 				r.Get("/ai/usage", deps.AI.Usage)
+				r.Post("/ai/attachments", deps.AI.UploadAttachment)
+				r.Delete("/ai/attachments/{id}", deps.AI.DeleteAttachment)
 				r.Post("/ai/playground/chat", deps.AI.Playground)
 			}
 			if deps.Container != nil {

@@ -26,6 +26,8 @@ type AIService interface {
 	RevokeKey(ctx context.Context, userID, keyID uuid.UUID) (ai.APIKey, error)
 	ListUsage(ctx context.Context, userID uuid.UUID, page, limit int) ([]ai.Usage, int, error)
 	PlaygroundChat(ctx context.Context, userID uuid.UUID, input ai.ChatInput) (ai.ChatResult, error)
+	UploadAttachment(ctx context.Context, userID uuid.UUID, filename string, data []byte) (ai.Attachment, error)
+	DeleteAttachment(ctx context.Context, userID, attachmentID uuid.UUID) error
 }
 
 // AI bundles the console AI Marketplace handlers.
@@ -297,6 +299,102 @@ func (h *AI) Usage(w http.ResponseWriter, r *http.Request) {
 		out = append(out, usageJSON(item))
 	}
 	httpx.List(w, out, total)
+}
+
+func attachmentJSON(a ai.Attachment) map[string]any {
+	return map[string]any{
+		"id":         a.ID,
+		"filename":   a.Filename,
+		"mime_type":  a.MimeType,
+		"kind":       a.Kind,
+		"size_bytes": a.SizeBytes,
+		"expires_at": a.ExpiresAt,
+	}
+}
+
+func attachmentFileError(message string) *ai.ValidationError {
+	return &ai.ValidationError{
+		Code:    ai.CodeInvalidRequest,
+		Message: "data tidak valid",
+		Fields:  map[string]string{"file": message},
+	}
+}
+
+// UploadAttachment stores a temporary file for later playground chat messages.
+func (h *AI) UploadAttachment(w http.ResponseWriter, r *http.Request) {
+	u, ok := middleware.UserFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, httpx.Unauthorized())
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, ai.MaxAttachmentBytes+64<<10)
+	reader, err := r.MultipartReader()
+	if err != nil {
+		httpx.WriteError(w, httpx.BadRequest("body multipart tidak valid"))
+		return
+	}
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeAIError(w, attachmentFileError("ukuran file maksimal 5 MB"))
+				return
+			}
+			httpx.WriteError(w, httpx.BadRequest("body multipart tidak valid"))
+			return
+		}
+		if part.FormName() != "file" {
+			part.Close()
+			continue
+		}
+		filename := part.FileName()
+		data, readErr := io.ReadAll(io.LimitReader(part, int64(ai.MaxAttachmentBytes)+1))
+		part.Close()
+		if readErr != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(readErr, &maxErr) {
+				writeAIError(w, attachmentFileError("ukuran file maksimal 5 MB"))
+				return
+			}
+			httpx.WriteError(w, httpx.BadRequest("body multipart tidak valid"))
+			return
+		}
+		if len(data) > ai.MaxAttachmentBytes {
+			writeAIError(w, attachmentFileError("ukuran file maksimal 5 MB"))
+			return
+		}
+		att, err := h.svc.UploadAttachment(r.Context(), u.ID, filename, data)
+		if err != nil {
+			writeAIError(w, err)
+			return
+		}
+		httpx.Created(w, attachmentJSON(att))
+		return
+	}
+	writeAIError(w, attachmentFileError("file wajib diisi"))
+}
+
+// DeleteAttachment removes a temporary file owned by the caller.
+func (h *AI) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
+	u, ok := middleware.UserFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, httpx.Unauthorized())
+		return
+	}
+	id, err := requestKeyID(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if err := h.svc.DeleteAttachment(r.Context(), u.ID, id); err != nil {
+		writeAIError(w, err)
+		return
+	}
+	httpx.OK(w, map[string]any{"id": id, "deleted": true})
 }
 
 // Playground runs a session-authenticated chat completion.

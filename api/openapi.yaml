@@ -894,6 +894,67 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/v1/ai/attachments:
+    post:
+      tags: [AI]
+      summary: Upload a temporary chat attachment
+      description: |
+        Session-authenticated multipart upload with field `file`. Text/code files
+        and PDFs are extracted server-side; images are stored as bytes. Rejects
+        files over 5 MB, unsupported binary types, corrupt PDFs, and PDFs with no
+        extractable text. Attachments expire 15 minutes after upload.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Attachment stored and ready to use in the playground.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Attachment' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/ai/attachments/{id}:
+    delete:
+      tags: [AI]
+      summary: Delete a temporary chat attachment
+      description: Only the owner can delete an unexpired attachment; otherwise returns `404`.
+      parameters:
+        - $ref: '#/components/parameters/UUID'
+      responses:
+        '200':
+          description: Attachment deleted.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AttachmentDeleteResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/v1/ai/playground/chat:
     post:
       tags: [AI]
@@ -1586,6 +1647,21 @@ components:
           example: 8000
         currency: { type: string, example: IDR }
         is_active: { type: boolean, example: true }
+    Attachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string, example: catatan.txt }
+        mime_type: { type: string, example: text/plain }
+        kind: { type: string, enum: [text, pdf, image] }
+        size_bytes: { type: integer, example: 1024 }
+        expires_at: { type: string, format: date-time }
+    AttachmentDeleteResponse:
+      type: object
+      required: [id, deleted]
+      properties:
+        id: { type: string, format: uuid }
+        deleted: { type: boolean, example: true }
     APIKey:
       type: object
       properties:

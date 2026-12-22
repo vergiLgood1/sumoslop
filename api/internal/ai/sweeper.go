@@ -6,8 +6,11 @@ import (
 	"time"
 )
 
-// SweepExpired closes every pending hold older than five minutes across all users.
+// SweepExpired deletes expired attachments and closes every pending hold older than five minutes.
 func (s *Service) SweepExpired(ctx context.Context) (int64, error) {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM ai_attachments WHERE expires_at <= now()`); err != nil {
+		return 0, err
+	}
 	tag, err := s.pool.Exec(ctx, `UPDATE ai_usage
 		SET status = 'failed', failure_code = 'hold_expired', completed_at = now()
 		WHERE status = 'pending' AND created_at <= now() - interval '5 minutes'`)
