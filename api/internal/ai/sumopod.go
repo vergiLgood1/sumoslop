@@ -3,6 +3,7 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -41,11 +42,27 @@ func NewSumopodProvider(cfg SumopodConfig) *SumopodProvider {
 }
 
 type sumopodRequest struct {
-	Model       string        `json:"model"`
-	Messages    []ChatMessage `json:"messages"`
-	MaxTokens   *int          `json:"max_tokens,omitempty"`
-	Temperature *float64      `json:"temperature,omitempty"`
-	TopP        *float64      `json:"top_p,omitempty"`
+	Model           string           `json:"model"`
+	Messages        []sumopodMessage `json:"messages"`
+	MaxTokens       *int             `json:"max_tokens,omitempty"`
+	Temperature     *float64         `json:"temperature,omitempty"`
+	TopP            *float64         `json:"top_p,omitempty"`
+	ReasoningEffort *string          `json:"reasoning_effort,omitempty"`
+}
+
+type sumopodMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+type sumopodContentPart struct {
+	Type     string           `json:"type"`
+	Text     string           `json:"text,omitempty"`
+	ImageURL *sumopodImageURL `json:"image_url,omitempty"`
+}
+
+type sumopodImageURL struct {
+	URL string `json:"url"`
 }
 
 type sumopodErrorEnvelope struct {
@@ -90,14 +107,47 @@ func decodeSingleJSON(body []byte, dst any) error {
 	return nil
 }
 
+func buildSumopodMessages(req ChatRequest) []sumopodMessage {
+	messages := make([]sumopodMessage, len(req.Messages))
+	for i, m := range req.Messages {
+		messages[i] = sumopodMessage{Role: m.Role, Content: m.Content}
+	}
+	if len(req.Images) == 0 {
+		return messages
+	}
+	idx := -1
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "user" {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return messages
+	}
+	parts := make([]sumopodContentPart, 0, 1+len(req.Images))
+	if text, ok := messages[idx].Content.(string); ok {
+		parts = append(parts, sumopodContentPart{Type: "text", Text: text})
+	}
+	for _, img := range req.Images {
+		parts = append(parts, sumopodContentPart{
+			Type:     "image_url",
+			ImageURL: &sumopodImageURL{URL: "data:" + img.MimeType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)},
+		})
+	}
+	messages[idx].Content = parts
+	return messages
+}
+
 // Chat sends one non-streaming request and validates the upstream response.
 func (p *SumopodProvider) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
 	payload, err := json.Marshal(sumopodRequest{
-		Model:       req.Model,
-		Messages:    req.Messages,
-		MaxTokens:   req.MaxTokens,
-		Temperature: req.Temperature,
-		TopP:        req.TopP,
+		Model:           req.Model,
+		Messages:        buildSumopodMessages(req),
+		MaxTokens:       req.MaxTokens,
+		Temperature:     req.Temperature,
+		TopP:            req.TopP,
+		ReasoningEffort: req.ReasoningEffort,
 	})
 	if err != nil {
 		return ChatResponse{}, fmt.Errorf("%w: encode request", ErrUpstream)

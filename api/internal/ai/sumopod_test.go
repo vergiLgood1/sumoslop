@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -73,10 +74,74 @@ func TestSumopodProviderOmitsUnsetOptionalFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"max_tokens", "temperature", "top_p", "stream"} {
+	for _, field := range []string{"max_tokens", "temperature", "top_p", "stream", "reasoning_effort"} {
 		if _, ok := body[field]; ok {
 			t.Fatalf("field %q should be omitted", field)
 		}
+	}
+	msg := body["messages"].([]any)[0].(map[string]any)
+	if _, ok := msg["content"].(string); !ok {
+		t.Fatalf("text-only message content should stay a string: %v", msg["content"])
+	}
+}
+
+func TestSumopodProviderSendsReasoningEffortAndImageParts(t *testing.T) {
+	var body struct {
+		ReasoningEffort *string `json:"reasoning_effort"`
+		Messages        []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`)
+	}))
+	defer srv.Close()
+
+	p := NewSumopodProvider(SumopodConfig{APIKey: "k", BaseURL: srv.URL})
+	high := "high"
+	img := []byte("png-bytes")
+	resp, err := p.Chat(context.Background(), ChatRequest{
+		Model:           "upstream-model",
+		Messages:        []ChatMessage{{Role: "system", Content: "aturan"}, {Role: "user", Content: "lihat"}},
+		ReasoningEffort: &high,
+		Images:          []ImagePart{{MimeType: "image/png", Data: img}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Content != "ok" {
+		t.Fatalf("resp=%+v", resp)
+	}
+	if body.ReasoningEffort == nil || *body.ReasoningEffort != "high" {
+		t.Fatalf("reasoning_effort=%v", body.ReasoningEffort)
+	}
+	var system string
+	if err := json.Unmarshal(body.Messages[0].Content, &system); err != nil || system != "aturan" {
+		t.Fatalf("system content=%s err=%v", body.Messages[0].Content, err)
+	}
+	var parts []struct {
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		ImageURL struct {
+			URL string `json:"url"`
+		} `json:"image_url"`
+	}
+	if err := json.Unmarshal(body.Messages[1].Content, &parts); err != nil {
+		t.Fatalf("user content parts: %v raw=%s", err, body.Messages[1].Content)
+	}
+	if len(parts) != 2 {
+		t.Fatalf("parts=%+v", parts)
+	}
+	if parts[0].Type != "text" || parts[0].Text != "lihat" {
+		t.Fatalf("text part=%+v", parts[0])
+	}
+	wantURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(img)
+	if parts[1].Type != "image_url" || parts[1].ImageURL.URL != wantURL {
+		t.Fatalf("image part=%+v want url=%q", parts[1], wantURL)
 	}
 }
 

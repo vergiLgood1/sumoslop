@@ -22,7 +22,7 @@ func (p *FakeProvider) Chat(ctx context.Context, req ChatRequest) (ChatResponse,
 	default:
 	}
 
-	promptTokens := 0
+	promptTokens := len(req.Images) * ImagePromptTokens
 	lastUser := ""
 	for _, m := range req.Messages {
 		promptTokens += len(wordFields(m.Content))
