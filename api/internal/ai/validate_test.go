@@ -88,6 +88,77 @@ func TestValidateChatInputRejectsInvalidFields(t *testing.T) {
 	}
 }
 
+func TestValidateChatInputAttachmentAndReasoningRules(t *testing.T) {
+	attA := "11111111-1111-1111-1111-111111111111"
+	attB := "22222222-2222-2222-2222-222222222222"
+	low := "low"
+	invalid := "extreme"
+	empty := ""
+
+	valid := ChatInput{
+		Model:           "gpt-4o-mini",
+		Messages:        []ChatMessage{{Role: "user", Content: "halo"}},
+		Attachments:     []string{attA, attB},
+		ReasoningEffort: &low,
+	}
+	if err := ValidateChatInput(validModelForTest(), valid); err != nil {
+		t.Fatalf("valid attachments/reasoning rejected: %v", err)
+	}
+
+	blankWithAttachment := ChatInput{
+		Model:       "gpt-4o-mini",
+		Messages:    []ChatMessage{{Role: "user", Content: "   "}},
+		Attachments: []string{attA},
+	}
+	if err := ValidateChatInput(validModelForTest(), blankWithAttachment); err != nil {
+		t.Fatalf("blank content with attachment rejected: %v", err)
+	}
+
+	cases := []struct {
+		name  string
+		in    ChatInput
+		field string
+	}{
+		{"blank without attachments", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: " "}}}, "messages"},
+		{"four attachments", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: "x"}}, Attachments: []string{attA, attB, attA, "33333333-3333-3333-3333-333333333333"}}, "attachments"},
+		{"invalid uuid", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: "x"}}, Attachments: []string{"nope"}}, "attachments"},
+		{"duplicate uuid", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: "x"}}, Attachments: []string{attA, attA}}, "attachments"},
+		{"final message assistant", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: "x"}, {Role: "assistant", Content: "y"}}, Attachments: []string{attA}}, "attachments"},
+		{"invalid reasoning", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: "x"}}, ReasoningEffort: &invalid}, "reasoning_effort"},
+		{"empty reasoning", ChatInput{Model: "gpt-4o-mini", Messages: []ChatMessage{{Role: "user", Content: "x"}}, ReasoningEffort: &empty}, "reasoning_effort"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateChatInput(validModelForTest(), tc.in)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			var ve *ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("error type %T", err)
+			}
+			if ve.Code != CodeInvalidRequest {
+				t.Fatalf("code=%q", ve.Code)
+			}
+			if ve.Fields[tc.field] == "" {
+				t.Fatalf("missing field %q in %v", tc.field, ve.Fields)
+			}
+		})
+	}
+
+	for _, mode := range []string{"none", "low", "medium", "high"} {
+		mode := mode
+		in := ChatInput{
+			Model:           "gpt-4o-mini",
+			Messages:        []ChatMessage{{Role: "user", Content: "x"}},
+			ReasoningEffort: &mode,
+		}
+		if err := ValidateChatInput(validModelForTest(), in); err != nil {
+			t.Fatalf("mode %q rejected: %v", mode, err)
+		}
+	}
+}
+
 func TestNormalizeIdempotencyKey(t *testing.T) {
 	key, err := NormalizeIdempotencyKey("  retry-1  ")
 	if err != nil || key == nil || *key != "retry-1" {

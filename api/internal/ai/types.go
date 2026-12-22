@@ -119,6 +119,26 @@ type Usage struct {
 // TotalTokens sums prompt and completion tokens.
 func (u Usage) TotalTokens() int { return u.PromptTokens + u.CompletionTokens }
 
+// Attachment is a temporary uploaded file owned by one user.
+type Attachment struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Filename    string
+	MimeType    string
+	Kind        string
+	SizeBytes   int
+	Content     []byte
+	TextContent string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
+// ImagePart is raw image data forwarded to a vision-capable provider.
+type ImagePart struct {
+	MimeType string
+	Data     []byte
+}
+
 // ChatMessage is a text-only chat message.
 type ChatMessage struct {
 	Role    string `json:"role"`
@@ -127,22 +147,26 @@ type ChatMessage struct {
 
 // ChatInput is the transport-level chat request shared by both channels.
 type ChatInput struct {
-	Model       string        `json:"model"`
-	Messages    []ChatMessage `json:"messages"`
-	MaxTokens   *int          `json:"max_tokens,omitempty"`
-	Temperature *float64      `json:"temperature,omitempty"`
-	TopP        *float64      `json:"top_p,omitempty"`
-	Stream      *bool         `json:"stream,omitempty"`
+	Model           string        `json:"model"`
+	Messages        []ChatMessage `json:"messages"`
+	MaxTokens       *int          `json:"max_tokens,omitempty"`
+	Temperature     *float64      `json:"temperature,omitempty"`
+	TopP            *float64      `json:"top_p,omitempty"`
+	Stream          *bool         `json:"stream,omitempty"`
+	Attachments     []string      `json:"attachments,omitempty"`
+	ReasoningEffort *string       `json:"reasoning_effort,omitempty"`
 }
 
 // ChatRequest is the provider-facing request with upstream model identifiers.
 type ChatRequest struct {
-	Model       string
-	Messages    []ChatMessage
-	MaxTokens   *int
-	Temperature *float64
-	TopP        *float64
-	ModelSpec   Model
+	Model           string
+	Messages        []ChatMessage
+	MaxTokens       *int
+	Temperature     *float64
+	TopP            *float64
+	ModelSpec       Model
+	ReasoningEffort *string
+	Images          []ImagePart
 }
 
 // ChatResponse is the validated response returned by a provider.
