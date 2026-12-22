@@ -50,5 +50,13 @@ export const aiMutations = {
           context.client.invalidateQueries({ queryKey: ['wallet'] }),
           context.client.invalidateQueries({ queryKey: ['overview'] })
         ])
+    }),
+  uploadAttachment: () =>
+    mutationOptions({
+      mutationFn: (file: File) => aiService.uploadAttachment(file)
+    }),
+  deleteAttachment: () =>
+    mutationOptions({
+      mutationFn: (id: string) => aiService.deleteAttachment(id)
     })
 };

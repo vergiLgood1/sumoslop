@@ -2,6 +2,7 @@ import { apiClient } from '@/lib/api-client';
 
 import type {
   AIModel,
+  Attachment,
   AIUsage,
   AIUsagePage,
   AIUsageQuery,
@@ -70,5 +71,16 @@ export const aiService = {
   async playgroundChat(input: ChatInput): Promise<ChatResult> {
     const envelope = await apiClient.post<WireCompletion>('/ai/playground/chat', input);
     return toChatResult(envelope.data);
+  },
+
+  async uploadAttachment(file: File): Promise<Attachment> {
+    const form = new FormData();
+    form.append('file', file);
+    const envelope = await apiClient.postForm<Attachment>('/ai/attachments', form);
+    return envelope.data;
+  },
+
+  async deleteAttachment(id: string): Promise<void> {
+    await apiClient.delete<{ id: string; deleted: boolean }>(`/ai/attachments/${id}`);
   }
 };

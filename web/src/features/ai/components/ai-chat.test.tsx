@@ -18,6 +18,7 @@ const models: AIModel[] = [
     input_price_per_1m: 2000,
     output_price_per_1m: 8000,
     currency: 'IDR',
+    supports_vision: true,
     is_active: true
   },
   {
@@ -29,6 +30,7 @@ const models: AIModel[] = [
     input_price_per_1m: 800,
     output_price_per_1m: 3200,
     currency: 'IDR',
+    supports_vision: false,
     is_active: true
   }
 ];

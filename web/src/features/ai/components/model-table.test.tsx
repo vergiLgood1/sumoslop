@@ -14,6 +14,7 @@ const model: AIModel = {
   input_price_per_1m: 2000,
   output_price_per_1m: 8000,
   currency: 'IDR',
+  supports_vision: true,
   is_active: true
 };
 

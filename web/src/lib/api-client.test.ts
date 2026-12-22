@@ -56,6 +56,48 @@ describe('apiClient', () => {
     expect(init.body).toBe('{"amount":50000}');
   });
 
+  it('posts multipart FormData without a manual content-type', async () => {
+    const fetchMock = mockFetch({ success: true, time: 't', data: { id: 'att-1' } }, 201);
+
+    const form = new FormData();
+    form.append('file', new File(['halo'], 'catatan.txt', { type: 'text/plain' }));
+    const res = await apiClient.postForm<{ id: string }>('/ai/attachments', form);
+
+    expect(res.data).toEqual({ id: 'att-1' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/ai/attachments');
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('include');
+    expect(init.headers).toBeUndefined();
+    expect(init.body).toBe(form);
+    expect((init.body as FormData).get('file')).toBeInstanceOf(File);
+  });
+
+  it('maps validation fields and counts postForm toward the 401 batch', async () => {
+    const fetchMock = mockFetch(
+      {
+        success: false,
+        time: 't',
+        message: 'data tidak valid',
+        errors: { code: 'invalid_request', file: 'ukuran file maksimal 5 MB' }
+      },
+      422
+    );
+    await expect(apiClient.postForm('/ai/attachments', new FormData())).rejects.toMatchObject({
+      status: 422,
+      message: 'data tidak valid',
+      fields: { file: 'ukuran file maksimal 5 MB' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const fn = vi.fn();
+    apiClient.onUnauthorized(fn);
+    mockFetch({ success: false, time: 't', message: 'unauthorized', data: null }, 401);
+    await apiClient.post('/auth/logout').catch(() => {});
+    await apiClient.postForm('/ai/attachments', new FormData()).catch(() => {});
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it('throws ApiError with field messages on 422', async () => {
     mockFetch(
       { success: false, time: 't', message: 'validasi', errors: { amount: 'minimal 10000' } },

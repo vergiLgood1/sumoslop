@@ -25,6 +25,7 @@ const model = {
   input_price_per_1m: 2000,
   output_price_per_1m: 8000,
   currency: 'IDR',
+  supports_vision: true,
   is_active: true
 };
 
@@ -143,6 +144,65 @@ describe('aiService', () => {
     expect(url).toContain('/ai/playground/chat');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body).model).toBe('gpt-4o-mini');
+  });
+
+  it('uploads a multipart file attachment and deletes it by id', async () => {
+    const attachment = {
+      id: 'att-1',
+      filename: 'catatan.txt',
+      mime_type: 'text/plain',
+      kind: 'text',
+      size_bytes: 9,
+      expires_at: '2026-12-22T10:15:00Z'
+    };
+    const fetchMock = mockFetch({ success: true, time: 't', data: attachment }, 201);
+    const file = new File(['halo file'], 'catatan.txt', { type: 'text/plain' });
+
+    const uploaded = await aiService.uploadAttachment(file);
+
+    expect(uploaded).toEqual(attachment);
+    const [uploadUrl, uploadInit] = fetchMock.mock.calls[0];
+    expect(uploadUrl).toBe('/api/v1/ai/attachments');
+    expect(uploadInit.method).toBe('POST');
+    expect(uploadInit.credentials).toBe('include');
+    expect(uploadInit.headers).toBeUndefined();
+    expect(uploadInit.body).toBeInstanceOf(FormData);
+    expect((uploadInit.body as FormData).get('file')).toBe(file);
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, time: 't', data: { id: 'att-1', deleted: true } })
+    });
+    await expect(aiService.deleteAttachment('att-1')).resolves.toBeUndefined();
+    const [deleteUrl, deleteInit] = fetchMock.mock.calls[1];
+    expect(deleteUrl).toBe('/api/v1/ai/attachments/att-1');
+    expect(deleteInit.method).toBe('DELETE');
+    expect(deleteInit.credentials).toBe('include');
+  });
+
+  it('propagates attachment API errors', async () => {
+    mockFetch(
+      {
+        success: false,
+        time: 't',
+        message: 'data tidak valid',
+        errors: { file: 'PDF tidak memiliki teks yang dapat dibaca' }
+      },
+      422
+    );
+    await expect(
+      aiService.uploadAttachment(new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' }))
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'data tidak valid',
+      fields: { file: 'PDF tidak memiliki teks yang dapat dibaca' }
+    });
+    mockFetch({ success: false, time: 't', message: 'tidak ditemukan' }, 404);
+    await expect(aiService.deleteAttachment('att-missing')).rejects.toMatchObject({
+      status: 404,
+      message: 'tidak ditemukan'
+    });
   });
 
   it('surfaces API errors with status and fields', async () => {

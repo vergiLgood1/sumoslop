@@ -9,6 +9,7 @@ export type AIModel = {
   input_price_per_1m: number;
   output_price_per_1m: number;
   currency: string;
+  supports_vision: boolean;
   is_active: boolean;
 };
 
@@ -63,12 +64,25 @@ export type ChatMessage = {
   content: string;
 };
 
+export type Attachment = {
+  id: string;
+  filename: string;
+  mime_type: string;
+  kind: 'text' | 'pdf' | 'image';
+  size_bytes: number;
+  expires_at: string;
+};
+
+export type ReasoningMode = 'auto' | 'none' | 'low' | 'medium' | 'high';
+
 export type ChatInput = {
   model: string;
   messages: ChatMessage[];
   max_tokens?: number;
   temperature?: number;
   top_p?: number;
+  attachments?: string[];
+  reasoning_effort?: Exclude<ReasoningMode, 'auto'>;
 };
 
 export type ChatResult = {

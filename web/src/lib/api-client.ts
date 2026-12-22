@@ -42,27 +42,7 @@ function buildQuery(params?: QueryParams): string {
   return query ? `?${query}` : '';
 }
 
-async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
-  path: string,
-  options: { params?: QueryParams; body?: unknown } = {}
-): Promise<ApiEnvelope<T>> {
-  const url = `${BASE_URL}${path}${buildQuery(options.params)}`;
-  const hasBody = options.body !== undefined;
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      // The session cookie is HttpOnly, so every call has to opt into credentials.
-      credentials: 'include',
-      headers: hasBody ? { 'Content-Type': 'application/json' } : undefined,
-      body: hasBody ? JSON.stringify(options.body) : undefined
-    });
-  } catch {
-    throw new ApiError('tidak dapat menghubungi server', 0);
-  }
-
+async function parseEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
   let envelope: Partial<ApiEnvelope<T>> | null = null;
   try {
     envelope = (await response.json()) as Partial<ApiEnvelope<T>>;
@@ -95,12 +75,50 @@ async function request<T>(
   throw new ApiError(message || 'permintaan gagal', response.status, fields);
 }
 
+async function request<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  options: { params?: QueryParams; body?: unknown } = {}
+): Promise<ApiEnvelope<T>> {
+  const url = `${BASE_URL}${path}${buildQuery(options.params)}`;
+  const hasBody = options.body !== undefined;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      // The session cookie is HttpOnly, so every call has to opt into credentials.
+      credentials: 'include',
+      headers: hasBody ? { 'Content-Type': 'application/json' } : undefined,
+      body: hasBody ? JSON.stringify(options.body) : undefined
+    });
+  } catch {
+    throw new ApiError('tidak dapat menghubungi server', 0);
+  }
+
+  return parseEnvelope<T>(response);
+}
+
 export const apiClient = {
   get<T>(path: string, params?: QueryParams) {
     return request<T>('GET', path, { params });
   },
   post<T>(path: string, body?: unknown) {
     return request<T>('POST', path, { body });
+  },
+  /** Multipart writes leave Content-Type unset so fetch adds the boundary. */
+  async postForm<T>(path: string, form: FormData): Promise<ApiEnvelope<T>> {
+    let response: Response;
+    try {
+      response = await fetch(`${BASE_URL}${path}`, {
+        method: 'POST',
+        credentials: 'include',
+        body: form
+      });
+    } catch {
+      throw new ApiError('tidak dapat menghubungi server', 0);
+    }
+    return parseEnvelope<T>(response);
   },
   put<T>(path: string, body?: unknown) {
     return request<T>('PUT', path, { body });
